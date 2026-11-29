@@ -913,6 +913,8 @@
     "errorBody": "Try again in a moment.",
     "emptyFilters": "No route for these filters",
     "emptyFiltersBody": "Loosen a filter, or import a GPX.",
+    "listSearch": "Find a route by name",
+    "listSearchEmpty": "No route with that name",
     "emptyView": "No route in this view",
     "emptyViewBody": "Move or zoom out the map.",
     "panel": {

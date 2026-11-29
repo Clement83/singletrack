@@ -47,7 +47,7 @@ describe('routes /api : liste blanche et garde de session', () => {
   });
 
   // Public read exceptions (#1589), justified one by one: each route filters by visibility (anonymous = public only).
-  const PUBLIC_READS = ['/api/tracks', '/api/tracks/geometry', '/api/tracks/x', '/api/outings/map', '/api/outings/map/x'];
+  const PUBLIC_READS = ['/api/tracks', '/api/tracks/geometry', '/api/tracks/search', '/api/tracks/x', '/api/outings/map', '/api/outings/map/x'];
   it('les seules lectures GET publiques de /api/tracks et /api/outings sont celles de la carte', () => {
     const all = Object.keys(modules).map(urlPath).filter((p) => isPublicRead(p, 'GET'));
     expect(all.sort()).toEqual([...PUBLIC_READS].sort());

@@ -913,6 +913,8 @@
     "errorBody": "Réessaie dans un instant.",
     "emptyFilters": "Aucune trace pour ces filtres",
     "emptyFiltersBody": "Assouplis un filtre, ou importe un GPX.",
+    "listSearch": "Retrouver une trace par son nom",
+    "listSearchEmpty": "Aucune trace de ce nom",
     "emptyView": "Aucune trace dans cette vue",
     "emptyViewBody": "Déplace ou dézoome la carte.",
     "panel": {

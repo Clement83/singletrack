@@ -11,3 +11,4 @@ export * from './elevation';
 export * from './delete';
 export * from './same-start';
 export * from './sheet';
+export * from './search';

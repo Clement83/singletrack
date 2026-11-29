@@ -172,3 +172,20 @@ test('carte : pas d’erreur « non-existing layer » et départs au-dessus de l
   expect(order.indexOf('preview-line')).toBeLessThan(order.indexOf('clusters'));
   expect(errors).toEqual([]);
 });
+
+// #1819: name search in the panel list, over every visible track (mocked), tap recentres and opens the sheet.
+test('liste : recherche par nom, résultat hors zone, Planifier', async ({ page }) => {
+  await load(page, '/');
+  const c = await page.evaluate(() => (window as unknown as Win).__explorerMap!.getCenter());
+  const starts = [mk('e2e-a', c.lng - 0.03, c.lat)];
+  await page.route(/\/api\/tracks\?.*starts=1/, (r) => r.fulfill({ json: { tracks: starts, total: 1 } }));
+  await page.route(/\/api\/tracks\/search/, (r) =>
+    r.fulfill({ json: { count: 1, total: 1, tracks: [{ slug: 'loin', name: 'Tour du Fenouillet', source: 'drawn', difficulty: null, loop: true, distanceKm: 12, gainM: 300, start: [2.0, 47.0], bbox: [1.99, 46.99, 2.01, 47.01], status: 'published', updatedAt: 1 }] } }),
+  );
+  await load(page, '/?q=e2e');
+  await page.getByRole('button', { name: /^\d+ traces?$/ }).click();
+  await page.getByTestId('list-search').fill('tour');
+  const card = page.locator('[data-slug="loin"]');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('link').first()).toHaveAttribute('href', /\/sorties\/nouvelle\?trace=loin/);
+});

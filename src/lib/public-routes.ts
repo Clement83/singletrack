@@ -13,7 +13,7 @@ const PUBLIC_EXACT = ['/', '/api/locale', '/manifest.webmanifest', '/sw.js', '/i
  * **GET-only** reads open without a session for the map (#1589). Each route filters by visibility itself
  * (anonymous = `public` tracks and outings only). The rest of `/api/tracks/*` (segments, import, writes) stays private.
  */
-const PUBLIC_READ_EXACT = ['/api/tracks', '/api/tracks/geometry', '/api/outings/map'];
+const PUBLIC_READ_EXACT = ['/api/tracks', '/api/tracks/geometry', '/api/tracks/search', '/api/outings/map'];
 const PRIVATE_TRACK_SUBROUTES = ['segments', 'import'];
 
 export function isPublicRead(pathname: string, method: string): boolean {

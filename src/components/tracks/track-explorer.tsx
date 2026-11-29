@@ -301,6 +301,35 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
   const [lineOver, setLineOver] = useState<{ slug: string; i: number } | null>(null);
   const profileCursor = scrub && scrub.slug === lineKey ? scrub.i : null;
   const lineCursor = lineOver && lineOver.slug === lineKey ? lineOver.i : null;
+  // Name search of the panel list (#1819): every visible track, not only the displayed area.
+  const [listQ, setListQ] = useState('');
+  const [found, setFound] = useState<{ q: string; tracks: (TrackStart & { bbox: [number, number, number, number] })[] } | null>(null);
+  const listQTrim = listQ.trim();
+  useEffect(() => {
+    if (!listQTrim) return;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(`/api/tracks/search?${new URLSearchParams({ q: listQTrim })}`, { signal: ctl.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then((d: { tracks: (TrackStart & { bbox: [number, number, number, number] })[] }) => setFound({ q: listQTrim, tracks: d.tracks }))
+        .catch((e) => e.name !== 'AbortError' && setFound({ q: listQTrim, tracks: [] }));
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [listQTrim]);
+  const searching = listQTrim.length > 0;
+  const results = searching && found?.q === listQTrim ? found.tracks : null;
+  const openFound = (r: { slug: string; bbox: [number, number, number, number] }) => {
+    const map = mapRef.current;
+    if (map) {
+      map.setPadding(paddingRef.current);
+      map.fitBounds([[r.bbox[0], r.bbox[1]], [r.bbox[2], r.bbox[3]]], { padding: FIT_MARGIN, maxZoom: 15, duration: 600 });
+      fitted.current = r.slug;
+    }
+    openTrack(r.slug, { kind: 'list' });
+  };
   const openTrack = (slug: string, from?: ListPanel) => {
     setPinned(tracks?.find((x) => x.slug === slug));
     setPanel({ kind: 'track', slug, from });
@@ -549,6 +578,18 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
         )}
         {panel?.kind === 'list' && (
           <div className="flex flex-col gap-3">
+            <div className="relative">
+              <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input type="search" aria-label={t('listSearch')} placeholder={t('listSearch')} value={listQ} onChange={(e) => setListQ(e.target.value)} className="pl-9" data-testid="list-search" />
+            </div>
+            {searching && results === null && [0, 1].map((i) => <TrackCardSkeleton key={i} />)}
+            {results && results.length === 0 && <EmptyState icon={SearchX} title={t('listSearchEmpty')} />}
+            {results?.map((tr) => (
+              <div key={tr.slug} data-slug={tr.slug} {...listHover(tr.slug)}>
+                <TrackListCard slug={tr.slug} signedIn={signedIn} mine={tr.mine} onSelect={() => openFound(tr)} title={tr.name} draft={tr.status === 'draft'} visibility={tr.visibility} distanceKm={tr.distanceKm} elevationM={tr.gainM} difficulty={tr.difficulty ?? undefined} loop={tr.loop} />
+              </div>
+            ))}
+            {!searching && <>
             <NativeSelect aria-label={t('sort.label')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
               {(['recent', 'near', 'short', 'long', 'gain', 'name'] as const).map((k) => (
                 <option key={k} value={k}>{t(`sort.${k}`)}</option>
@@ -571,6 +612,7 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
                 <TrackListCard slug={tr.slug} signedIn={signedIn} mine={tr.mine} onSelect={() => openTrack(tr.slug, { kind: 'list' })} title={tr.name} draft={tr.status === 'draft'} visibility={tr.visibility} distanceKm={tr.distanceKm} elevationM={tr.gainM} difficulty={tr.difficulty ?? undefined} loop={tr.loop} />
               </div>
             ))}
+            </>}
           </div>
         )}
       </BottomSheet>
