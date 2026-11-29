@@ -5,6 +5,7 @@ import { getDb } from '@/db';
 import { JoinForm } from '@/components/outings/join-form';
 import { OutingBadges } from '@/components/outings/outing-badges';
 import { formatOutingDate } from '@/lib/format';
+import { federationEnabled } from '@/lib/federation/config';
 import { getOutingByOpenToken, isClosed } from '@/lib/outings';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       <h1 className="text-title">{o.title}</h1>
       <p className="text-heading">{formatOutingDate(o.startsAt, locale)}</p>
       <OutingBadges level={o.level} ebike={o.ebike} cancelled={o.status === 'cancelled'} />
-      {isClosed(o) ? <p className="text-muted-foreground">{t('closed')}</p> : <JoinForm openToken={slug} />}
+      {isClosed(o) ? <p className="text-muted-foreground">{t('closed')}</p> : <JoinForm openToken={slug} federated={federationEnabled()} />}
     </main>
   );
 }

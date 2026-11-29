@@ -1379,6 +1379,28 @@
       "participantsCanInvite": "Signed-up participants can invite their friends"
     }
   },
+  "remoteJoin": {
+    "trigger": "Join with my account",
+    "triggerAfter": "Add to my singletrack account",
+    "title": "My singletrack server",
+    "close": "Close",
+    "field": "Address",
+    "placeholder": "me@server.example",
+    "submit": "Continue",
+    "signIn": "Sign in here",
+    "errors": {
+      "invalidAddress": "Invalid address.",
+      "remoteServerUnsupported": "This server can’t join from a link yet.",
+      "sameServer": "That’s this server.",
+      "alreadyClaimed": "This link is already attached to an account.",
+      "not_found": "Outing not found.",
+      "revoked": "This link was revoked.",
+      "closed": "This outing no longer accepts replies.",
+      "tooManyRequests": "Too many attempts, try again shortly.",
+      "generic": "That didn’t work, try again.",
+      "network": "Network error, try again."
+    }
+  },
   "claim": {
     "title": "Link to my account",
     "hint": "Keep this ride and your stats in your account, and become friends with the organizer. Your link keeps working as before.",

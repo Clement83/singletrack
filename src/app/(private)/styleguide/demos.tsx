@@ -1,6 +1,7 @@
 'use client';
 
 import { OutingSummary } from '@/components/outings/outing-summary/outing-summary';
+import { RemoteJoinSheet } from '@/components/outings/remote-join-sheet';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { CalendarPlus, Link2, Plus, Share2, Trash2, Zap, Mountain, MoreHorizontal } from 'lucide-react';
@@ -195,6 +196,10 @@ export function ComponentDemos() {
           <p className="text-small font-semibold text-muted-foreground">panel (sans carte, conditions, roulées, commentaires)</p>
           <OutingView role="visitor" presentation="panel" outing={DEMO_OUTING} track={DEMO_TRACK} primaryAction={<Button>{ROLE_ACTION.visitor}</Button>} participants={<OutingParticipants participants={people(4)} />} />
         </div>
+      </Demo>
+
+      <Demo id="rejoindre" title="Rejoindre avec mon compte (RemoteJoinSheet)">
+        <RemoteJoinSheet source={{ outingId: 'demo' }} label="Rejoindre avec mon compte" />
       </Demo>
 
       <Demo id="resume" title="Résumé de sortie (OutingSummary)">

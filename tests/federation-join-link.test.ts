@@ -38,6 +38,13 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('resolveJoinTarget (#1823)', () => {
+  it('sans claim (sortie publique de la carte, #1824) : Event lu sans ?claim=, pas de claim stocké', async () => {
+    const r = await run(URI, null);
+    expect(r.ok).toBe(true);
+    expect(fetched).toEqual([URI]);
+    expect(db.select().from(remoteResponse).get()?.claimUrl).toBeNull();
+  });
+
   it('refuses an invalid URI, another host, a private address, an http URL, my own server', async () => {
     for (const [u, c] of [['nope', CLAIM], [URI, 'x'], [URI, 'https://evil.example/ap/claims/C'], ['http://a.example/ap/outings/o1', 'http://a.example/ap/claims/C'],
       ['https://127.0.0.1/ap/outings/o1', 'https://127.0.0.1/ap/claims/C'], ['https://192.168.1.2/o', 'https://192.168.1.2/c'], ['https://b.example/ap/outings/o1', 'https://b.example/ap/claims/C']] as const) {
@@ -109,8 +116,9 @@ describe('safeNext /rejoindre and reserved handle (#1823)', () => {
     expect(safeNext(v)).toBe(v);
     expect(safeNext(q({ uri: URI, claim: CLAIM, answer: 'yes' }))).toBe(q({ uri: URI, claim: CLAIM, answer: 'yes' }));
   });
+  it('accepts uri alone: public outing of the map (#1824)', () => { expect(safeNext(q({ uri: URI }))).toBe(q({ uri: URI })); });
   it('rejects the rest', () => {
-    expect(safeNext(q({ uri: URI }))).toBeUndefined();
+    expect(safeNext(q({ uri: URI, claim: '' }))).toBeUndefined();
     expect(safeNext(q({ uri: URI, claim: CLAIM, answer: 'x' }))).toBeUndefined();
     expect(safeNext(q({ uri: URI, claim: CLAIM, extra: '1' }))).toBeUndefined();
     expect(safeNext(q({ uri: 'javascript:alert(1)', claim: CLAIM }))).toBeUndefined();

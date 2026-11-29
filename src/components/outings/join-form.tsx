@@ -6,8 +6,10 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
+import { RemoteJoinSheet } from './remote-join-sheet';
 
-export function JoinForm({ openToken }: { openToken: string }) {
+export function JoinForm({ openToken, federated = false }: { openToken: string; federated?: boolean }) {
+  const tj = useTranslations('remoteJoin');
   const t = useTranslations('join');
   const tr = useTranslations('rsvp');
   const router = useRouter();
@@ -33,6 +35,7 @@ export function JoinForm({ openToken }: { openToken: string }) {
         {(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="given-name" required />}
       </Field>
       <Button type="submit" size="lg" disabled={busy || !name.trim()}>{t('submit')}</Button>
+      {federated && <RemoteJoinSheet source={{ openToken }} label={tj('trigger')} loginHref={`/login?next=${encodeURIComponent(`/s/${openToken}/join`)}`} />}
     </form>
   );
 }

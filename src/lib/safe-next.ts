@@ -22,10 +22,11 @@ function safeJoinNext(value: string): string | undefined {
   const keys = [...params.keys()];
   if (new Set(keys).size !== keys.length || keys.some((k) => k !== 'uri' && k !== 'claim' && k !== 'answer')) return undefined;
   const uri = params.get('uri'), claim = params.get('claim'), answer = params.get('answer');
-  if (!uri || !claim || uri.length > 400 || claim.length > 400) return undefined;
+  if (!uri || uri.length > 400 || (claim != null && (!claim || claim.length > 400))) return undefined; // no claim: public outing of the map (#1824)
   if (answer != null && answer !== 'yes' && answer !== 'maybe' && answer !== 'no') return undefined;
-  try { if (new URL(uri).protocol !== 'https:' && new URL(uri).protocol !== 'http:') return undefined; if (new URL(claim).protocol !== 'https:' && new URL(claim).protocol !== 'http:') return undefined; } catch { return undefined; }
-  const out = new URLSearchParams({ uri, claim });
+  try { if (new URL(uri).protocol !== 'https:' && new URL(uri).protocol !== 'http:') return undefined; if (claim && new URL(claim).protocol !== 'https:' && new URL(claim).protocol !== 'http:') return undefined; } catch { return undefined; }
+  const out = new URLSearchParams({ uri });
+  if (claim) out.set('claim', claim);
   if (answer) out.set('answer', answer);
   return `/rejoindre?${out.toString()}`;
 }

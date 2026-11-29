@@ -1379,6 +1379,28 @@
       "participantsCanInvite": "Les participants inscrits peuvent inviter leurs copains"
     }
   },
+  "remoteJoin": {
+    "trigger": "Rejoindre avec mon compte",
+    "triggerAfter": "Ajouter à mon compte singletrack",
+    "title": "Mon serveur singletrack",
+    "close": "Fermer",
+    "field": "Adresse",
+    "placeholder": "moi@serveur.fr",
+    "submit": "Continuer",
+    "signIn": "Me connecter ici",
+    "errors": {
+      "invalidAddress": "Adresse invalide.",
+      "remoteServerUnsupported": "Ce serveur ne sait pas encore rejoindre depuis un lien.",
+      "sameServer": "C’est ce serveur.",
+      "alreadyClaimed": "Ce lien est déjà rattaché à un compte.",
+      "not_found": "Sortie introuvable.",
+      "revoked": "Ce lien a été révoqué.",
+      "closed": "Cette sortie n’accepte plus de réponses.",
+      "tooManyRequests": "Trop d’essais, réessaie dans un instant.",
+      "generic": "Ça n’a pas marché, réessaie.",
+      "network": "Erreur réseau, réessaie."
+    }
+  },
   "claim": {
     "title": "Rattacher à mon compte",
     "hint": "Retrouve cette sortie et tes stats dans ton compte, et deviens copain de l’organisateur. Ton lien continue de marcher comme avant.",

@@ -8,7 +8,7 @@ const req = (path: string, cookie?: string) =>
 const SESSION = 'better-auth.session_token=abc.def';
 
 describe('proxy (#1482)', () => {
-  it.each(['/login', '/s/abc', '/t/abc', '/i/tok', '/i/tok/gpx', '/api/health', '/api/auth/get-session', '/api/s/x/join', '/api/t/x/gpx', '/api/i/tok', '/api/locale', '/robots.txt', '/offline', '/rejoindre'])(
+  it.each(['/login', '/s/abc', '/t/abc', '/i/tok', '/i/tok/gpx', '/api/health', '/api/auth/get-session', '/api/s/x/join', '/api/t/x/gpx', '/api/i/tok', '/api/locale', '/robots.txt', '/offline', '/rejoindre', '/api/federation/remote-join'])(
     'route publique %s : passe sans session', async (p) => {
       expect(isPublicPath(p)).toBe(true);
       expect((await proxy(req(p))).headers.get('x-middleware-next')).toBe('1');

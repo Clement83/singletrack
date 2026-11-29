@@ -8,6 +8,8 @@ import { user as userTable } from '@/db/schema';
 import { BackToMap } from '@/components/tracks/back-to-map';
 import { ConditionsBlock, ConditionsLine, ConditionsSummary } from '@/components/conditions-block';
 import { GuestClaim } from '@/components/outings/guest-claim';
+import { RemoteJoinSheet } from '@/components/outings/remote-join-sheet';
+import { federationEnabled } from '@/lib/federation/config';
 import { InviteFriends } from '@/components/outings/invite-friends';
 import { GuestAnswerBar, GuestProfile } from '@/components/outings/guest-response';
 import { BarAction, OutingBar } from '@/components/outings/outing-bar';
@@ -46,6 +48,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
   const t = await getTranslations('share');
   const tg = await getTranslations('guest');
   const tv = await getTranslations('outingView');
+  const tr = await getTranslations('remoteJoin');
   const { invitation: inv, outing: o } = found;
   const snap = o.trackSnapshot;
   const viewer = await getCurrentUser();
@@ -116,6 +119,9 @@ export default async function Page({ params }: { params: Promise<{ token: string
               <InviteFriends endpoint={`/api/i/${token}/friends`} friends={listInvitableFriends(db, viewer.id, o)} />
             )}
             <GuestProfile token={token} name={inv.name} comment={inv.comment ?? ''} locked={closed} />
+            {federationEnabled() && !inv.userId && !closed && (
+              <RemoteJoinSheet source={{ token }} label={tr(inv.status === 'pending' ? 'trigger' : 'triggerAfter')} loginHref={`/login?next=${encodeURIComponent(`/i/${token}`)}`} />
+            )}
             {claimState && <GuestClaim token={token} state={claimState} />}
           </>
         }

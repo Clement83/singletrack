@@ -28,9 +28,9 @@ export type ClaimLinkDeps = { supports: (domain: string) => Promise<boolean> };
 const defaultDeps: ClaimLinkDeps = { supports: supportsJoinLink };
 
 /** `https://<their server>/rejoindre?uri=<Event>&claim=<claim URL>` (page of P2, #1823). */
-export function joinUrlOn(domain: string, eventUrl: string, claimUrl: string): string | null {
+export function joinUrlOn(domain: string, eventUrl: string, claimUrl: string | null): string | null {
   const origin = originOf(domain);
-  return origin ? `${origin}/rejoindre?uri=${encodeURIComponent(eventUrl)}&claim=${encodeURIComponent(claimUrl)}` : null;
+  return origin ? `${origin}/rejoindre?uri=${encodeURIComponent(eventUrl)}${claimUrl ? `&claim=${encodeURIComponent(claimUrl)}` : ''}` : null;
 }
 
 async function checkTarget(target: unknown, deps: ClaimLinkDeps): Promise<{ ok: true; t: ReturnType<typeof parseJoinTarget> } | { ok: false; error: ClaimLinkError }> {

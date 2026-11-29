@@ -71,9 +71,11 @@ export async function resolveJoinTarget(
   db: Db, userId: string, uri: unknown, claimUrl: unknown, answer: unknown = null, deps: JoinLinkDeps = defaultJoinLinkDeps,
 ): Promise<JoinLinkResult> {
   if (!federationEnabled()) return { ok: false, error: 'federationOff' };
-  const u = parseUrl(uri), c = parseUrl(claimUrl);
-  if (!u || !c) return { ok: false, error: 'invalid' };
-  if (u.host !== c.host) return { ok: false, error: 'sameHostRequired' };
+  // No claim: public outing of the map (#1824), read without one.
+  const noClaim = claimUrl === undefined || claimUrl === null || claimUrl === '';
+  const u = parseUrl(uri), c = noClaim ? null : parseUrl(claimUrl);
+  if (!u || (!noClaim && !c)) return { ok: false, error: 'invalid' };
+  if (c && u.host !== c.host) return { ok: false, error: 'sameHostRequired' };
   if (u.origin === new URL(publicOrigin()).origin) return { ok: false, error: 'invalid' }; // a link to my own server
   if (isDomainBlocked(db, u.host)) return { ok: false, error: 'blocked' };
   const given: JoinAnswer = answer === 'yes' || answer === 'maybe' || answer === 'no' ? answer : 'pending';
@@ -85,7 +87,7 @@ export async function resolveJoinTarget(
 
   const handle = ensureHandle(db, userId);
   if (!handle) return { ok: false, error: 'federationOff' };
-  const data = await deps.fetchEvent(handle, eventUrlWithClaim(u, c));
+  const data = await deps.fetchEvent(handle, c ? eventUrlWithClaim(u, c) : u.href);
   if (data === 'gone') return { ok: false, error: 'expired' };
   if (!data) return { ok: false, error: 'unreadable' };
   // The Event must be that of the link and of an actor of the same server.
@@ -97,7 +99,7 @@ export async function resolveJoinTarget(
   const cached = onEvent(db, resolved.actorUrl, data, []);
   if (!cached) return { ok: false, error: isDomainBlocked(db, u.host) ? 'blocked' : 'unreadable' };
 
-  db.insert(remoteResponse).values({ remoteOutingId: cached.id, userId, answer: 'pending', state: 'none', claimUrl: c.href }).onConflictDoNothing().run();
+  db.insert(remoteResponse).values({ remoteOutingId: cached.id, userId, answer: 'pending', state: 'none', claimUrl: c?.href ?? null }).onConflictDoNothing().run();
   const row = db.select().from(remoteResponse).where(and(eq(remoteResponse.remoteOutingId, cached.id), eq(remoteResponse.userId, userId))).get()!;
   // Answer already given on the organiser's side: sent at once with the claim, nothing asked again (decision 8 of #1820).
   if (row.answer === 'pending' && given !== 'pending') await respondRemote(db, userId, cached.id, given, deps);

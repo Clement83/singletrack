@@ -24,6 +24,8 @@ import { tracksAtStart } from '@/lib/tracks/same-start';
 import { VIEW_PARAMS, parseMapView, parseOpenTrack, floatingPadding, samePadding, viewChanged, viewQuery, writeMapView, type MapView } from '@/lib/tracks/map-view';
 import { LAST_EXPLORER_KEY } from '@/components/tracks/back-to-map';
 import { LoginLink } from '@/components/login-link';
+import { RemoteJoinSheet } from '@/components/outings/remote-join-sheet';
+import { loginHref } from '@/lib/login-href';
 import { haversine } from '@/lib/geo/distance';
 import { DESKTOP, useMediaQuery } from '@/lib/use-media-query';
 import { cn } from '@/lib/utils';
@@ -55,7 +57,7 @@ const FIT_MARGIN = { top: 90, bottom: 60, left: 40, right: 40 };
 const openSlugOf = (p: Panel) => (p?.kind === 'track' ? p.slug : null);
 
 /** `signedIn=false`: visitor mode (#1591), without "My tracks", import or creation; restricted actions lead to sign-in. */
-export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; lon: number }; signedIn?: boolean }) {
+export function TrackExplorer({ home, signedIn = true, federated = false }: { home: { lat: number; lon: number }; signedIn?: boolean; federated?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -84,6 +86,7 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
   const [outingsOn, setOutingsOn] = useOutingsPref();
   const mapOutings = useMapOutings(outingsOn, view);
   const tOut = useTranslations('outingsMap');
+  const tRj = useTranslations('remoteJoin');
   const tm = useTranslations('outings');
   const [panel, setPanel] = useState<Panel>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -531,6 +534,9 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
                 </div>
               )}
               <Button asChild size="lg">{signedIn ? <Link href={`/sorties/${selectedOuting.id}`}>{tOut('seeOuting')}</Link> : <LoginLink>{tOut('seeOuting')}</LoginLink>}</Button>
+              {federated && selectedOuting.visibility === 'public' && (
+                <RemoteJoinSheet source={{ outingId: selectedOuting.id }} label={tRj('trigger')} loginHref={signedIn ? undefined : () => loginHref(window.location)} />
+              )}
             </div>
           ) : panel?.kind === 'track' && sheet ? (
             <TrackPanelFooter flyover={flyover} sheet={sheet} signedIn={signedIn} onVisibility={setSheetVisibility} compact={!desktop} cursor={lineCursor} onScrub={(i) => setScrub(i === null ? null : { slug: sheet.slug, i })} />
