@@ -4,7 +4,7 @@ import { openDb, type Db } from '@/db';
 import { remoteOuting, remoteResponse, user } from '@/db/schema';
 import { ensureHandle, isReservedHandle } from '@/lib/federation/handle';
 import { blockDomain } from '@/lib/federation/moderation';
-import { resolveJoinTarget, type JoinLinkDeps } from '@/lib/federation/join-link';
+import { joinFromLink, parseOutingLink, resolveJoinTarget, type FromLinkDeps, type JoinLinkDeps } from '@/lib/federation/join-link';
 import { onJoinResult, respondRemote, type EventData, type OutingMsg } from '@/lib/federation/outings';
 import { safeNext } from '@/lib/safe-next';
 
@@ -127,4 +127,53 @@ describe('safeNext /rejoindre and reserved handle (#1823)', () => {
     expect(safeNext('/rejoindre')).toBeUndefined();
   });
   it('rejoindre is a reserved handle', () => { expect(isReservedHandle('rejoindre')).toBe(true); });
+});
+
+describe('parseOutingLink / joinFromLink (#1825)', () => {
+  const TOK = 'A'.repeat(43);
+  it('reconnaît les formes, rejette les pièges', () => {
+    expect(parseOutingLink(`https://a.example/i/${TOK}`)).toMatchObject({ kind: 'personal', token: TOK, host: 'a.example' });
+    expect(parseOutingLink(`https://a.example/s/${TOK}/join`)).toMatchObject({ kind: 'group', openToken: TOK });
+    expect(parseOutingLink('https://a.example/?o=o1')).toMatchObject({ kind: 'public', outingId: 'o1' });
+    expect(parseOutingLink('https://a.example/sorties/o1')).toMatchObject({ kind: 'public', outingId: 'o1' });
+    expect(parseOutingLink('https://a.example:8443/sorties/o1')).toMatchObject({ host: 'a.example:8443' });
+    for (const bad of ['javascript:alert(1)', 'http://a.example/sorties/o1', `https://u:p@a.example/i/${TOK}`, 'https://a.example/i/court', 'https://a.example/autre', 'https://localhost/sorties/o1', 'https://10.0.0.1/sorties/o1', 42, null])
+      expect(parseOutingLink(bad)).toBeNull();
+  });
+  const posts: string[] = [];
+  let claimRes: { status: number; body: Record<string, unknown> | null } | null;
+  let supported = true;
+  const fdeps: Partial<FromLinkDeps> = { ...deps, supports: async () => supported, postClaim: async (u) => { posts.push(u); return claimRes; } };
+  beforeEach(() => { posts.length = 0; supported = true; claimRes = { status: 201, body: { claimUrl: CLAIM, eventUrl: URI, answer: 'yes' } }; });
+
+  it('lien de ce serveur : redirection locale, aucun appel', async () => {
+    expect(await joinFromLink(db, 'ub', `https://b.example/i/${TOK}`, fdeps)).toEqual({ ok: true, redirect: `/i/${TOK}` });
+    expect(posts).toEqual([]);
+  });
+  it('lien inconnu / serveur incompatible', async () => {
+    expect(await joinFromLink(db, 'ub', 'https://a.example/x', fdeps)).toEqual({ ok: false, error: 'linkUnknown' });
+    supported = false;
+    expect(await joinFromLink(db, 'ub', `https://a.example/i/${TOK}`, fdeps)).toEqual({ ok: false, error: 'remoteServerUnsupported' });
+  });
+  it('lien perso déjà répondu yes : rattaché avec sa réponse, sans nouvelle question', async () => {
+    const r = await joinFromLink(db, 'ub', `https://a.example/i/${TOK}`, fdeps);
+    expect(r.ok && r.redirect.startsWith('/sorties/distante/')).toBe(true);
+    expect(posts).toEqual([`https://a.example/api/i/${TOK}/remote-claim`]);
+    expect(db.select().from(remoteResponse).get()?.answer).toBe('yes');
+  });
+  it('erreurs de l’autre serveur et sortie publique', async () => {
+    claimRes = { status: 409, body: { error: 'alreadyClaimed' } };
+    expect(await joinFromLink(db, 'ub', `https://a.example/i/${TOK}`, fdeps)).toEqual({ ok: false, error: 'alreadyClaimed' });
+    claimRes = { status: 410, body: null };
+    expect(await joinFromLink(db, 'ub', `https://a.example/s/${TOK}/join`, fdeps)).toEqual({ ok: false, error: 'revoked' });
+    const r = await joinFromLink(db, 'ub', 'https://a.example/ap-ignored/../sorties/o1', fdeps);
+    expect(r.ok).toBe(true);
+    expect(fetched.at(-1)).toBe(URI);
+  });
+  it('aucun token dans les logs', async () => {
+    const spies = (['log', 'info', 'warn', 'error'] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => {}));
+    await joinFromLink(db, 'ub', `https://a.example/i/${TOK}`, fdeps);
+    expect(spies.flatMap((x) => x.mock.calls).join(' ')).not.toContain(TOK);
+    spies.forEach((x) => x.mockRestore());
+  });
 });

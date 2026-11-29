@@ -17,6 +17,8 @@ import type { OutingRow } from '@/db/schema';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/page-header';
 import { ArchiveButton } from '@/components/outings/archive-button';
+import { PasteLinkSheet } from '@/components/outings/paste-link-sheet';
+import { federationEnabled } from '@/lib/federation/config';
 import { RemoteAnswer } from '@/components/outings/remote-answer';
 import { listRemoteOutings, type RemoteOutingView } from '@/lib/federation/outings';
 
@@ -184,6 +186,7 @@ export default async function Page() {
             </ul>
           </details>
         )}
+        {federationEnabled() && <PasteLinkSheet />}
         <Button asChild variant="outline"><Link href="/sorties/historique"><History aria-hidden /> {t('history')}</Link></Button>
         <Button asChild variant="outline"><Link href="/sorties/potes"><Users aria-hidden /> {t('book')}</Link></Button>
         {(upcoming.length > 0 || past.length > 0) && (

@@ -1379,6 +1379,29 @@
       "participantsCanInvite": "Les participants inscrits peuvent inviter leurs copains"
     }
   },
+  "pasteLink": {
+    "trigger": "Il manque une sortie\u202f? Ajouter son lien",
+    "title": "Ajouter une sortie",
+    "field": "Lien de la sortie",
+    "placeholder": "https://…",
+    "submit": "Ajouter",
+    "close": "Fermer",
+    "errors": {
+      "linkUnknown": "Ce lien n’est pas reconnu.",
+      "remoteServerUnsupported": "Ce serveur ne sait pas encore rejoindre depuis un lien.",
+      "alreadyClaimed": "Ce lien est déjà rattaché à un compte.",
+      "notFound": "Sortie introuvable.",
+      "revoked": "Ce lien a été révoqué.",
+      "expired": "Ce lien a expiré.",
+      "closed": "Cette sortie n’accepte plus de réponses.",
+      "blocked": "Ce serveur est bloqué.",
+      "unreadable": "Impossible de lire cette sortie, réessaie.",
+      "invalid": "Lien invalide.",
+      "tooManyRequests": "Trop de tentatives, réessaie dans un instant.",
+      "generic": "Ça n’a pas marché, réessaie.",
+      "network": "Erreur réseau, réessaie."
+    }
+  },
   "remoteJoin": {
     "trigger": "Rejoindre avec mon compte",
     "triggerAfter": "Ajouter à mon compte singletrack",

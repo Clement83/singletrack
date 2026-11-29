@@ -1379,6 +1379,29 @@
       "participantsCanInvite": "Signed-up participants can invite their friends"
     }
   },
+  "pasteLink": {
+    "trigger": "Missing an outing? Add its link",
+    "title": "Add an outing",
+    "field": "Outing link",
+    "placeholder": "https://…",
+    "submit": "Add",
+    "close": "Close",
+    "errors": {
+      "linkUnknown": "This link isn’t recognised.",
+      "remoteServerUnsupported": "This server can’t join from a link yet.",
+      "alreadyClaimed": "This link is already attached to an account.",
+      "notFound": "Outing not found.",
+      "revoked": "This link was revoked.",
+      "expired": "This link has expired.",
+      "closed": "This outing no longer accepts replies.",
+      "blocked": "This server is blocked.",
+      "unreadable": "Couldn’t read that outing, try again.",
+      "invalid": "Invalid link.",
+      "tooManyRequests": "Too many attempts, try again shortly.",
+      "generic": "That didn’t work, try again.",
+      "network": "Network error, try again."
+    }
+  },
   "remoteJoin": {
     "trigger": "Join with my account",
     "triggerAfter": "Add to my singletrack account",

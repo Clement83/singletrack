@@ -11,6 +11,7 @@ import { isDomainBlocked } from './moderation';
 import { readBounded } from './nodeinfo';
 import { defaultOutingDeps, onEvent, parseEvent, respondRemote, type EventData, type OutingFedDeps } from './outings';
 import { upsertRemoteActor } from './remote-actors';
+import { supportsJoinLink } from './claims';
 import type { Actor } from '@fedify/vocab';
 
 /**
@@ -137,4 +138,80 @@ export async function lookupActorWithFedify(actorUrl: string): Promise<ResolvedA
       displayName: a.name?.toString() ?? null, inboxUrl: a.inboxId.href, sharedInboxUrl: a.endpoints?.sharedInbox?.href ?? null,
     };
   } catch { return null; }
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------
+// "Missing an outing? Add its link" (#1825): paste a link followed without an account, attach it to my account.
+
+export type ParsedOutingLink =
+  | { kind: 'personal'; origin: string; host: string; token: string }
+  | { kind: 'group'; origin: string; host: string; openToken: string }
+  | { kind: 'public'; origin: string; host: string; outingId: string };
+
+const TOKEN = /^[A-Za-z0-9_-]{20,100}$/;
+const OUTING_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+/** Pure: recognised forms `/i/<token>`, `/s/<openToken>/join`, `/?o=<id>`, `/sorties/<id>`; https only (http with the dev flag). */
+export function parseOutingLink(link: unknown): ParsedOutingLink | null {
+  const u = parseUrl(typeof link === 'string' ? link.trim() : link);
+  if (!u) return null;
+  const base = { origin: u.origin, host: u.host };
+  const seg = u.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+  if (seg.length === 2 && seg[0] === 'i' && TOKEN.test(seg[1])) return { kind: 'personal', ...base, token: seg[1] };
+  if (seg.length === 3 && seg[0] === 's' && seg[2] === 'join' && TOKEN.test(seg[1])) return { kind: 'group', ...base, openToken: seg[1] };
+  if (seg.length === 2 && seg[0] === 'sorties' && OUTING_ID.test(seg[1])) return { kind: 'public', ...base, outingId: seg[1] };
+  const o = u.searchParams.get('o');
+  if (seg.length === 0 && o && OUTING_ID.test(o)) return { kind: 'public', ...base, outingId: o };
+  return null;
+}
+
+export type FromLinkError = JoinLinkError | 'linkUnknown' | 'remoteServerUnsupported' | 'alreadyClaimed' | 'notFound' | 'revoked' | 'closed' | 'unreadable';
+export type FromLinkResult = { ok: true; redirect: string } | { ok: false; error: FromLinkError };
+export type FromLinkDeps = JoinLinkDeps & {
+  supports: (domain: string) => Promise<boolean>;
+  /** One POST to the organiser's server; status + bounded JSON body, null on network failure. Never logs the URL. */
+  postClaim: (url: string) => Promise<{ status: number; body: Record<string, unknown> | null } | null>;
+};
+
+export const postClaimWithFetch: FromLinkDeps['postClaim'] = async (url) => {
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: '{}', redirect: 'error', signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (!res) return null;
+  const text = await readBounded(res, 20_000);
+  let body: Record<string, unknown> | null = null;
+  try { body = text ? (JSON.parse(text) as Record<string, unknown>) : null; } catch { /* not JSON */ }
+  return { status: res.status, body };
+};
+
+export const FROM_LINK_STATUS: Record<FromLinkError, number> = {
+  invalid: 422, sameHostRequired: 422, blocked: 422, federationOff: 404, unreadable: 422, expired: 410,
+  linkUnknown: 422, remoteServerUnsupported: 422, alreadyClaimed: 409, notFound: 404, revoked: 410, closed: 409,
+};
+
+export async function joinFromLink(db: Db, userId: string, link: unknown, deps?: Partial<FromLinkDeps>): Promise<FromLinkResult> {
+  const d: FromLinkDeps = { ...defaultJoinLinkDeps, supports: supportsJoinLink, postClaim: postClaimWithFetch, ...deps };
+  if (!federationEnabled()) return { ok: false, error: 'federationOff' };
+  const p = parseOutingLink(link);
+  if (!p) return { ok: false, error: 'linkUnknown' };
+  // A link of this very server: no federation, just the local path (built from the validated parts only).
+  if (p.origin === new URL(publicOrigin()).origin) {
+    return { ok: true, redirect: p.kind === 'personal' ? `/i/${p.token}` : p.kind === 'group' ? `/s/${p.openToken}/join` : `/sorties/${p.outingId}` };
+  }
+  if (isDomainBlocked(db, p.host)) return { ok: false, error: 'blocked' };
+  if (!(await d.supports(p.host))) return { ok: false, error: 'remoteServerUnsupported' };
+  let eventUrl: string, claimUrl: string | null = null, answer: unknown = null;
+  if (p.kind === 'public') {
+    eventUrl = `${p.origin}/ap/outings/${p.outingId}`;
+  } else {
+    const path = p.kind === 'personal' ? `/api/i/${p.token}/remote-claim` : `/api/s/${p.openToken}/remote-claim`;
+    const r = await d.postClaim(`${p.origin}${path}`);
+    if (!r) return { ok: false, error: 'unreadable' };
+    if (r.status === 404) return { ok: false, error: 'notFound' };
+    if (r.status === 410) return { ok: false, error: 'revoked' };
+    if (r.status === 409) return { ok: false, error: r.body?.error === 'closed' ? 'closed' : 'alreadyClaimed' };
+    if (r.status !== 201 || !r.body || typeof r.body.eventUrl !== 'string' || typeof r.body.claimUrl !== 'string') return { ok: false, error: 'unreadable' };
+    eventUrl = r.body.eventUrl; claimUrl = r.body.claimUrl; answer = r.body.answer;
+  }
+  const res = await resolveJoinTarget(db, userId, eventUrl, claimUrl, answer, d);
+  return res.ok ? { ok: true, redirect: `/sorties/distante/${res.id}` } : res;
 }
