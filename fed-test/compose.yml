@@ -10,10 +10,6 @@ x-app: &app
   image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack:${FED_TAG:-latest}
   restart: unless-stopped
   user: "${APP_UID:-1000}:${APP_GID:-1000}"
-  # Default bridge network: this host's compose address pool is exhausted (same as ../docker-compose.yml).
-  # On a normal host, remove `network_mode` and `links`: compose creates its own network and DNS.
-  network_mode: bridge
-  links: [brouter]
   depends_on: [brouter]
   healthcheck:
     test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -49,7 +45,6 @@ services:
   brouter:
     image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack-brouter:${FED_TAG:-latest}
     restart: unless-stopped
-    network_mode: bridge
     volumes:
       - ${BROUTER_SEGMENTS:-../data/brouter/segments}:/segments:ro
 
@@ -59,8 +54,6 @@ services:
     profiles: ["tools"]
     image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack-tools:${FED_TAG:-latest}
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    network_mode: bridge
-    links: [brouter]
     env_file: fed1.env
     environment: { DATABASE_URL: /app/data/singletrack.db, BROUTER_URL: "http://brouter:17777", HOME: /tmp }
     volumes: ["./data/fed1:/app/data"]
@@ -69,8 +62,6 @@ services:
     profiles: ["tools"]
     image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack-tools:${FED_TAG:-latest}
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    network_mode: bridge
-    links: [brouter]
     env_file: fed2.env
     environment: { DATABASE_URL: /app/data/singletrack.db, BROUTER_URL: "http://brouter:17777", HOME: /tmp }
     volumes: ["./data/fed2:/app/data"]

@@ -8,9 +8,6 @@ services:
     # Same user as the owner of ./data (database, photos, backups).
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     restart: unless-stopped
-    # Default bridge network (on a host whose compose address pool is exhausted, a dedicated network is impossible).
-    # On a normal install, remove `network_mode` (and `links`): compose creates its network and internal DNS.
-    network_mode: bridge
     env_file: .env
     environment:
       PORT: "3000"
@@ -30,9 +27,6 @@ services:
       - /dev/dri:/dev/dri
     group_add:
       - "${RENDER_GID:-109}"
-    # Default bridge network (no DNS): `links` makes `brouter` resolvable from `app`.
-    links:
-      - brouter
     depends_on:
       brouter:
         condition: service_healthy
@@ -54,7 +48,6 @@ services:
       target: dev
     image: singletrack-app-dev
     restart: "no"
-    network_mode: bridge
     env_file: .env
     environment:
       PORT: "3000"
@@ -75,8 +68,6 @@ services:
       # node_modules and .next cache owned by the container (better-sqlite3 binary from the image, no clash with the host).
       - node_modules:/app/node_modules
       - next_cache_dev:/app/.next
-    links:
-      - brouter
     depends_on:
       brouter:
         condition: service_healthy
@@ -98,7 +89,6 @@ services:
   brouter:
     image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack-brouter:${SINGLETRACK_TAG:-latest}
     restart: unless-stopped
-    network_mode: bridge
     volumes:
       - ./data/brouter/segments:/segments:ro
     healthcheck:
@@ -117,7 +107,6 @@ services:
     command: ["node", "node_modules/.bin/tsx", "scripts/offline-worker.ts"]  # direct: npm run does not forward SIGTERM
     restart: unless-stopped
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    network_mode: bridge
     env_file: .env
     environment:
       DATABASE_URL: /app/data/singletrack.db
@@ -129,7 +118,6 @@ services:
     profiles: [tools]
     image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack-tools:${SINGLETRACK_TAG:-latest}
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
-    network_mode: bridge
     env_file: .env
     environment:
       DATABASE_URL: /app/data/singletrack.db
@@ -137,15 +125,12 @@ services:
       HOME: /tmp
     volumes:
       - ./data:/app/data
-    links:
-      - brouter
 
   # App server for the e2e tests: production build (`next dev` reloads the page in a loop under Playwright, HMR + watched SQLite database).
   # Build folder `.next-build` (ignored by git), same database and same BRouter as `app`.
   app-e2e:
     profiles: [e2e]
     image: singletrack-app-dev
-    network_mode: bridge
     env_file: .env
     environment:
       PORT: "3000"
@@ -154,8 +139,6 @@ services:
       NEXT_DIST_DIR: .next-build
       DATABASE_URL: /app/data/singletrack.db
       BROUTER_URL: http://brouter:17777
-    links:
-      - brouter
     depends_on:
       brouter:
         condition: service_healthy
@@ -177,7 +160,6 @@ services:
     profiles: [e2e]
     # Development image (devDependencies, tsx): `docker compose --profile dev build app-dev`.
     image: singletrack-app-dev
-    network_mode: bridge
     env_file: .env
     environment:
       DATABASE_URL: /app/data/singletrack.db
@@ -193,14 +175,11 @@ services:
   e2e:
     profiles: [e2e]
     image: mcr.microsoft.com/playwright:v1.65.1-noble
-    network_mode: bridge
     ipc: host
     working_dir: /work
     environment:
       E2E_BASE_URL: http://app-e2e:3000
       CI: "1"
-    links:
-      - app-e2e
     depends_on:
       app-e2e:
         condition: service_healthy
