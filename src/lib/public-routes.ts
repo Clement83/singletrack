@@ -7,7 +7,8 @@ import { isFederationPath } from './federation/paths';
  */
 const PUBLIC_BASES = ['/login', '/s', '/t', '/i', '/api/auth', '/api/health', '/api/s', '/api/t', '/api/i', '/api/app', '/cal', '/offline', '/icons'];
 // `/`: track map open to visitors without an account (#1591), who only see public data.
-const PUBLIC_EXACT = ['/', '/api/locale', '/manifest.webmanifest', '/sw.js', '/icon.svg', '/favicon.ico', '/robots.txt'];
+// `/rejoindre` (#1823): the page sends a visitor to `/login?next=…` itself, keeping the link (a private page would lose it).
+const PUBLIC_EXACT = ['/', '/rejoindre', '/api/locale', '/manifest.webmanifest', '/sw.js', '/icon.svg', '/favicon.ico', '/robots.txt'];
 
 /**
  * **GET-only** reads open without a session for the map (#1589). Each route filters by visibility itself

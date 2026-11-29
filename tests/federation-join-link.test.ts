@@ -1,0 +1,122 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { openDb, type Db } from '@/db';
+import { remoteOuting, remoteResponse, user } from '@/db/schema';
+import { ensureHandle, isReservedHandle } from '@/lib/federation/handle';
+import { blockDomain } from '@/lib/federation/moderation';
+import { resolveJoinTarget, type JoinLinkDeps } from '@/lib/federation/join-link';
+import { onJoinResult, respondRemote, type EventData, type OutingMsg } from '@/lib/federation/outings';
+import { safeNext } from '@/lib/safe-next';
+
+/** Guest's server side of joining from a link (#1823). Organiser's server simulated by `fetchEvent` / `lookupActor`. */
+let db: Db;
+const log: OutingMsg[] = [];
+const fetched: string[] = [];
+const URI = 'https://a.example/ap/outings/o1';
+const CLAIM = 'https://a.example/ap/claims/CODE123';
+const ACTOR = 'https://a.example/ap/users/alice';
+const data: EventData = {
+  objectUrl: URI, actorUrl: ACTOR, title: 'Sortie', description: null, startsAt: new Date(Date.now() + 7 * 86_400_000), lat: 43, lon: 6, label: null,
+  ext: { v: 1, level: 'sportif', ebike: 'yes', visibility: 'invite', maxParticipants: null, yesCount: 0, status: 'planned', track: null },
+};
+let event: EventData | 'gone' | null = data;
+const deps: JoinLinkDeps = {
+  deliver: async (_h, _to, m) => { log.push(m); },
+  fetchEvent: async (_h, url) => { fetched.push(url); return event; },
+  lookupActor: async (actorUrl) => ({ actorUrl, handle: 'alice', displayName: 'Alice', inboxUrl: `${actorUrl}/inbox`, sharedInboxUrl: null }),
+};
+const run = (uri: unknown = URI, claim: unknown = CLAIM, answer: unknown = null) => resolveJoinTarget(db, 'ub', uri, claim, answer, deps);
+
+beforeEach(() => {
+  vi.stubEnv('FEDERATION', 'on');
+  vi.stubEnv('BETTER_AUTH_URL', 'https://b.example');
+  db = openDb(':memory:').db;
+  db.insert(user).values({ id: 'ub', name: 'Bob', email: 'ub@x.test' }).run();
+  ensureHandle(db, 'ub');
+  log.length = 0; fetched.length = 0; event = data;
+});
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('resolveJoinTarget (#1823)', () => {
+  it('refuses an invalid URI, another host, a private address, an http URL, my own server', async () => {
+    for (const [u, c] of [['nope', CLAIM], [URI, 'x'], [URI, 'https://evil.example/ap/claims/C'], ['http://a.example/ap/outings/o1', 'http://a.example/ap/claims/C'],
+      ['https://127.0.0.1/ap/outings/o1', 'https://127.0.0.1/ap/claims/C'], ['https://192.168.1.2/o', 'https://192.168.1.2/c'], ['https://b.example/ap/outings/o1', 'https://b.example/ap/claims/C']] as const) {
+      expect((await run(u, c)).ok, `${u} ${c}`).toBe(false);
+    }
+    expect(await run(URI, 'https://evil.example/ap/claims/C')).toEqual({ ok: false, error: 'sameHostRequired' });
+    expect(fetched).toHaveLength(0);
+  });
+
+  it('refuses a blocked server and federation off', async () => {
+    blockDomain(db, 'a.example');
+    expect(await run()).toEqual({ ok: false, error: 'blocked' });
+    vi.stubEnv('FEDERATION', 'off');
+    expect(await run()).toEqual({ ok: false, error: 'federationOff' });
+  });
+
+  it('reads the Event with the claim, caches it and creates a pending response with the claim', async () => {
+    const r = await run();
+    expect(r.ok).toBe(true);
+    expect(fetched).toEqual([`${URI}?claim=CODE123`]);
+    const resp = db.select().from(remoteResponse).get()!;
+    expect(resp).toMatchObject({ userId: 'ub', answer: 'pending', state: 'none', claimUrl: CLAIM });
+    expect(db.select().from(remoteOuting).get()!.objectUrl).toBe(URI);
+    expect(log).toHaveLength(0);
+  });
+
+  it('is idempotent: a second call does not fetch nor duplicate', async () => {
+    const a = await run(); const b = await run();
+    expect(a).toEqual(b);
+    expect(fetched).toHaveLength(1);
+    expect(db.select().from(remoteResponse).all()).toHaveLength(1);
+  });
+
+  it('expired claim ⇒ expired, unreadable Event ⇒ unreadable, Event of another host or another URI ⇒ unreadable', async () => {
+    event = 'gone'; expect(await run()).toEqual({ ok: false, error: 'expired' });
+    event = null; expect(await run()).toEqual({ ok: false, error: 'unreadable' });
+    event = { ...data, actorUrl: 'https://evil.example/ap/users/x' }; expect(await run()).toEqual({ ok: false, error: 'unreadable' });
+    event = { ...data, objectUrl: 'https://a.example/ap/outings/other' }; expect(await run()).toEqual({ ok: false, error: 'unreadable' });
+    expect(db.select().from(remoteResponse).all()).toHaveLength(0);
+  });
+
+  it('answer already given on A: sent at once with the claim as instrument', async () => {
+    const r = await run(URI, CLAIM, 'yes');
+    expect(r.ok).toBe(true);
+    const resp = db.select().from(remoteResponse).get()!;
+    expect(resp).toMatchObject({ answer: 'yes', state: 'sent' });
+    expect(log).toEqual([expect.objectContaining({ t: 'join', answer: 'yes', claimUrl: CLAIM, objectUrl: URI })]);
+  });
+
+  it('respondRemote carries the claim; the Accept clears it', async () => {
+    const r = await run();
+    if (!r.ok) throw new Error('join failed');
+    await respondRemote(db, 'ub', r.id, 'maybe', deps);
+    expect(log[0]).toMatchObject({ t: 'join', answer: 'maybe', claimUrl: CLAIM });
+    const joinId = db.select().from(remoteResponse).get()!.joinId!;
+    expect(onJoinResult(db, ACTOR, `https://b.example/ap/joins/${joinId}`, false, 'full')).toBe(true);
+    expect(db.select().from(remoteResponse).get()!.claimUrl).toBe(CLAIM); // refused: the claim stays
+    await respondRemote(db, 'ub', r.id, 'yes', deps);
+    const j2 = db.select().from(remoteResponse).get()!.joinId!;
+    onJoinResult(db, ACTOR, `https://b.example/ap/joins/${j2}`, true, null);
+    expect(db.select().from(remoteResponse).where(eq(remoteResponse.userId, 'ub')).get()!.claimUrl).toBeNull();
+  });
+});
+
+describe('safeNext /rejoindre and reserved handle (#1823)', () => {
+  const q = (o: Record<string, string>) => `/rejoindre?${new URLSearchParams(o).toString()}`;
+  it('accepts exactly uri + claim [+ answer]', () => {
+    const v = q({ uri: URI, claim: CLAIM });
+    expect(safeNext(v)).toBe(v);
+    expect(safeNext(q({ uri: URI, claim: CLAIM, answer: 'yes' }))).toBe(q({ uri: URI, claim: CLAIM, answer: 'yes' }));
+  });
+  it('rejects the rest', () => {
+    expect(safeNext(q({ uri: URI }))).toBeUndefined();
+    expect(safeNext(q({ uri: URI, claim: CLAIM, answer: 'x' }))).toBeUndefined();
+    expect(safeNext(q({ uri: URI, claim: CLAIM, extra: '1' }))).toBeUndefined();
+    expect(safeNext(q({ uri: 'javascript:alert(1)', claim: CLAIM }))).toBeUndefined();
+    expect(safeNext(q({ uri: 'https://a.example/' + 'x'.repeat(500), claim: CLAIM }))).toBeUndefined();
+    expect(safeNext(`/rejoindre?uri=${URI}&uri=${URI}&claim=${CLAIM}`)).toBeUndefined();
+    expect(safeNext('/rejoindre')).toBeUndefined();
+  });
+  it('rejoindre is a reserved handle', () => { expect(isReservedHandle('rejoindre')).toBe(true); });
+});

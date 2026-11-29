@@ -386,6 +386,8 @@ export const remoteResponse = sqliteTable(
     reason: text('reason'),
     /** Id (URL `/ap/joins/<id>`) of my last activity, to match the `Accept` / `Reject`. */
     joinId: text('join_id'),
+    /** Claim URL of the organiser's server (#1823, joined from a link): sent as the `instrument` of my answers until its `Accept`. */
+    claimUrl: text('claim_url'),
     updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
   },
   (t) => [primaryKey({ columns: [t.remoteOutingId, t.userId] }), index('remote_response_user_idx').on(t.userId)],

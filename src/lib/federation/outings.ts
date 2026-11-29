@@ -410,7 +410,8 @@ export function onJoinResult(db: Db, actorUrl: string, joinUrlStr: string | null
     .where(and(eq(remoteResponse.joinId, jid), eq(remoteOuting.remoteActorId, actor.id))).get();
   if (!row) return false;
   const r = reason === 'full' || reason === 'closed' || reason === 'forbidden' ? reason : null;
-  db.update(remoteResponse).set({ state: accepted ? 'accepted' : 'rejected', reason: accepted ? null : r, updatedAt: new Date() })
+  // The claim served its purpose once the organiser accepted (#1823).
+  db.update(remoteResponse).set({ state: accepted ? 'accepted' : 'rejected', reason: accepted ? null : r, ...(accepted ? { claimUrl: null } : {}), updatedAt: new Date() })
     .where(and(eq(remoteResponse.remoteOutingId, row.r.remoteOutingId), eq(remoteResponse.userId, row.r.userId))).run();
   return true;
 }
@@ -468,7 +469,8 @@ export async function respondRemote(
   const joinId = randomUUID();
   db.insert(remoteResponse).values({ remoteOutingId, userId, answer, state: 'sent', joinId, updatedAt: now })
     .onConflictDoUpdate({ target: [remoteResponse.remoteOutingId, remoteResponse.userId], set: { answer, state: 'sent', reason: null, joinId, updatedAt: now } }).run();
-  await send(db, deps, handle, row.a, { t: 'join', joinId, objectUrl: row.o.objectUrl, answer });
+  const claimUrl = db.select({ c: remoteResponse.claimUrl }).from(remoteResponse).where(and(eq(remoteResponse.remoteOutingId, remoteOutingId), eq(remoteResponse.userId, userId))).get()?.c;
+  await send(db, deps, handle, row.a, { t: 'join', joinId, objectUrl: row.o.objectUrl, answer, ...(claimUrl ? { claimUrl } : {}) });
   return { ok: true };
 }
 

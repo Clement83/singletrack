@@ -11,7 +11,7 @@ export const HANDLE_RE = /^[a-z0-9_]{3,30}$/;
 /** Forbidden handles (ActivityPub routes, service names): an account cannot take them. */
 export const RESERVED_HANDLES = new Set([
   'admin', 'administrator', 'root', 'support', 'ap', 'api', 'inbox', 'outbox', 'actor', 'actors', 'instance', 'singletrack',
-  'nodeinfo', 'well_known', 'wellknown', 'webfinger', 'users', 'user', 'system', 'moderator', 'mod', 'help', 'info', 'null', 'undefined',
+  'nodeinfo', 'well_known', 'wellknown', 'webfinger', 'users', 'user', 'system', 'moderator', 'mod', 'help', 'info', 'null', 'undefined', 'rejoindre',
 ]);
 
 export const isReservedHandle = (h: string) => RESERVED_HANDLES.has(h.toLowerCase().replace(/-/g, '_'));

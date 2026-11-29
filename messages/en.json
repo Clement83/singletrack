@@ -1549,5 +1549,6 @@
       "meetingWhen": "{day} · {time}",
       "meetingSoon": "Leaving in {hours} h"
     }
-  }
+  },
+  "joinLink": {"title":"Join a ride","back":"My rides","error":{"invalid":"This link isn’t valid.","sameHostRequired":"This link isn’t valid.","blocked":"This server is blocked on your instance.","federationOff":"Federation is turned off on this server.","unreadable":"The ride couldn’t be read from the other server.","expired":"This link has expired or was already used. Ask the organiser for a new one."}}
 }

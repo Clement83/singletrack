@@ -1,0 +1,1 @@
+ALTER TABLE `remote_response` ADD `claim_url` text;

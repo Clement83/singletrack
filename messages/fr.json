@@ -1549,5 +1549,6 @@
       "meetingWhen": "{day} · {time}",
       "meetingSoon": "Départ dans {hours} h"
     }
-  }
+  },
+  "joinLink": {"title":"Rejoindre une sortie","back":"Mes sorties","error":{"invalid":"Ce lien n’est pas valide.","sameHostRequired":"Ce lien n’est pas valide.","blocked":"Ce serveur est bloqué sur votre instance.","federationOff":"La fédération est désactivée sur ce serveur.","unreadable":"La sortie n’a pas pu être lue sur l’autre serveur.","expired":"Ce lien a expiré ou a déjà été utilisé. Demandez-en un nouveau à l’organisateur."}}
 }
