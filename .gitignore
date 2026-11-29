@@ -21,3 +21,7 @@ install-test-tmp.*
 e2e/.auth/
 e2e/node_modules/
 e2e/test-results/
+
+# Federation test instances (#1814): secrets and databases
+fed-test/*.env
+fed-test/data/

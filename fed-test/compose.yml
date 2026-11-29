@@ -1,0 +1,76 @@
+# Two throwaway singletrack instances to test federation between servers (#1814).
+# Not production: own databases (./data/fed1, ./data/fed2), own secrets (fed1.env, fed2.env, outside git).
+#   ./init.sh https://fed1.example.org https://fed2.example.org   # once: generates the two .env files
+#   docker compose up -d
+# Each instance must be reachable over HTTPS on its public URL (reverse proxy → FED1_PORT / FED2_PORT):
+# federation refuses plain HTTP and private addresses outside dev mode.
+name: singletrack-fedtest
+
+x-app: &app
+  image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack:${FED_TAG:-latest}
+  restart: unless-stopped
+  user: "${APP_UID:-1000}:${APP_GID:-1000}"
+  # Default bridge network: this host's compose address pool is exhausted (same as ../docker-compose.yml).
+  # On a normal host, remove `network_mode` and `links`: compose creates its own network and DNS.
+  network_mode: bridge
+  links: [brouter]
+  depends_on: [brouter]
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 30s
+    timeout: 5s
+    retries: 5
+    start_period: 30s
+
+services:
+  fed1:
+    <<: *app
+    env_file: fed1.env
+    environment:
+      DATABASE_URL: /app/data/singletrack.db
+      BROUTER_URL: http://brouter:17777
+    ports:
+      - "127.0.0.1:${FED1_PORT:-3710}:3000"
+    volumes:
+      - ./data/fed1:/app/data
+
+  fed2:
+    <<: *app
+    env_file: fed2.env
+    environment:
+      DATABASE_URL: /app/data/singletrack.db
+      BROUTER_URL: http://brouter:17777
+    ports:
+      - "127.0.0.1:${FED2_PORT:-3711}:3000"
+    volumes:
+      - ./data/fed2:/app/data
+
+  # One routing engine for both, reading the main instance's tiles (read-only). No published port.
+  brouter:
+    image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack-brouter:${FED_TAG:-latest}
+    restart: unless-stopped
+    network_mode: bridge
+    volumes:
+      - ${BROUTER_SEGMENTS:-../data/brouter/segments}:/segments:ro
+
+  # One-off scripts on one instance, e.g. a few tracks to plan outings with:
+  #   docker compose run --rm tools-fed1 npm run sync:osm -- 83
+  tools-fed1:
+    profiles: ["tools"]
+    image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack-tools:${FED_TAG:-latest}
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    network_mode: bridge
+    links: [brouter]
+    env_file: fed1.env
+    environment: { DATABASE_URL: /app/data/singletrack.db, BROUTER_URL: "http://brouter:17777", HOME: /tmp }
+    volumes: ["./data/fed1:/app/data"]
+
+  tools-fed2:
+    profiles: ["tools"]
+    image: ${SINGLETRACK_REGISTRY:-ghcr.io/clement83}/singletrack-tools:${FED_TAG:-latest}
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    network_mode: bridge
+    links: [brouter]
+    env_file: fed2.env
+    environment: { DATABASE_URL: /app/data/singletrack.db, BROUTER_URL: "http://brouter:17777", HOME: /tmp }
+    volumes: ["./data/fed2:/app/data"]
