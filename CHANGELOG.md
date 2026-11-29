@@ -7,8 +7,14 @@ Each release ticket writes the `## [X.Y.Z] - YYYY-MM-DD` section from the conven
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-11-29
+
 ### Added
+- **Panel list as cards**: track cards with "Plan" / "See more", mine first then most recent; name search over every visible track; "New ride" on My outings opens the map on your last track.
 - **Join an outing from its link with an account on another server**: a personal or group link can be opened with `you@other-server`, the answer is sent to the organiser's server (announced in NodeInfo as `singletrack:join-link`); "Missing an outing? Add its link" in My outings.
+
+### Fixed
+- NodeInfo announces the real application version.
 
 ## [0.12.0] - 2026-11-28
 
