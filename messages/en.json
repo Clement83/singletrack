@@ -842,7 +842,8 @@
     "alreadyOnOuting": "Your account is already linked to another invitation for this ride.",
     "alreadyClaimedByYou": "This invitation is already linked to your account.",
     "outingFrozen": "This public outing is frozen: it can no longer be edited or cancelled.",
-    "linkUnavailable": "This link was sent before link encryption existed: it can’t be shown again."
+    "linkUnavailable": "This link was sent before link encryption existed: it can’t be shown again.",
+    "serverIncompatible": "This server can’t join rides from another server yet."
   },
   "nav": {
     "main": "Main navigation",

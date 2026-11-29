@@ -14,7 +14,8 @@ import { getUserKeyPair, publicKeyPem } from './keys';
 import { upsertRemoteActor } from './remote-actors';
 import { isDomainBlocked, LIMITS, logRefusal, pruneRemoteOutings } from './moderation';
 import { onAccept, onFollow, onReject, onUndoFollow } from './friends';
-import { buildEvent, eventData, onDeleteEvent, onEvent, onJoinResult, onRemoteResponse, parseEvent } from './outings';
+import { buildEvent, eventForReader, onDeleteEvent, onEvent, onJoinResult, onRemoteResponse, parseEvent } from './outings';
+import { JOIN_LINK_FEATURE, pruneClaims } from './claims';
 import { isRideDocument, onRemoteRide, onRemoteRideDelete, parseRideDocument, rideDocumentFor, RIDES_FEATURE } from './rides';
 
 /**
@@ -79,12 +80,19 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
       return id ? [await getUserKeyPair(db, id)] : [];
     });
 
-  // A **public** outing can be read at its URL; the others (friends, invitation only) are never readable: 404, they only
-  // travel in addressed activities (#1476).
-  federation.setObjectDispatcher(Event, '/ap/outings/{id}', (_ctx, values) => {
-    const o = db.select().from(outing).where(eq(outing.id, values.id)).get();
-    const data = o && o.visibility === 'public' ? eventData(db, o) : null;
-    return data ? buildEvent(data, { to: [PUBLIC_COLLECTION] }) : null;
+  // A **public** outing can be read at its URL (#1476). The others only with a valid claim of that outing (`?claim=<code>`,
+  // #1822) or by the signed GET of a remote account attached to a live invitation; addressed to that account, never `Public`.
+  // Anyone else: 404.
+  federation.setObjectDispatcher(Event, '/ap/outings/{id}', async (ctx, values) => {
+    const o = db.select({ visibility: outing.visibility }).from(outing).where(eq(outing.id, values.id)).get();
+    if (!o) return null;
+    if (o.visibility === 'public') {
+      const r = eventForReader(db, values.id, {});
+      return r ? buildEvent(r.data, { to: [PUBLIC_COLLECTION] }) : null;
+    }
+    const owner = await ctx.getSignedKeyOwner().catch(() => null);
+    const r = eventForReader(db, values.id, { claim: ctx.url.searchParams.get('claim'), signerUrl: owner?.id?.href ?? null });
+    return r ? buildEvent(r.data, { to: r.to.map((u) => new URL(u)) }) : null;
   });
 
   // A participant's ridden track on another server's outing (#1775): readable only by that outing's organiser (signed GET,
@@ -170,15 +178,15 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
     // Outings (#1476): answers from a remote account on an outing from here (`Join` = I'm in, `TentativeAccept` = maybe, `Leave` = no)…
     .on(Join, async (ctx, a) => {
       const actorUrl = await cacheActor(ctx, a);
-      if (actorUrl) await guard('Join', () => onRemoteResponse(db, actorUrl, a.objectId?.href ?? null, 'yes', a.id?.href ?? null));
+      if (actorUrl) await guard('Join', () => onRemoteResponse(db, actorUrl, a.objectId?.href ?? null, 'yes', a.id?.href ?? null, undefined, a.instrumentIds[0]?.href ?? null));
     })
     .on(TentativeAccept, async (ctx, a) => {
       const actorUrl = await cacheActor(ctx, a);
-      if (actorUrl) await guard('TentativeAccept', () => onRemoteResponse(db, actorUrl, a.objectId?.href ?? null, 'maybe', a.id?.href ?? null));
+      if (actorUrl) await guard('TentativeAccept', () => onRemoteResponse(db, actorUrl, a.objectId?.href ?? null, 'maybe', a.id?.href ?? null, undefined, a.instrumentIds[0]?.href ?? null));
     })
     .on(Leave, async (ctx, a) => {
       const actorUrl = await cacheActor(ctx, a);
-      if (actorUrl) await guard('Leave', () => onRemoteResponse(db, actorUrl, a.objectId?.href ?? null, 'no', a.id?.href ?? null));
+      if (actorUrl) await guard('Leave', () => onRemoteResponse(db, actorUrl, a.objectId?.href ?? null, 'no', a.id?.href ?? null, undefined, a.instrumentIds[0]?.href ?? null));
     })
     // … and outings from another server: cached copy (`Create` / `Update`), removal (`Delete`).
     .on(Create, (ctx, a) => onEventActivity(ctx, a))
@@ -204,11 +212,13 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
     protocols: ['activitypub'],
     openRegistrations: process.env.AUTH_DISABLE_SIGNUP !== 'true',
     usage: { users: { total: db.select({ n: count() }).from(user).where(isNotNull(user.handle)).get()?.n ?? 0 }, localPosts: 0, localComments: 0 },
-    // Features other singletrack servers check before sending something new (#1775: ridden tracks of remote participants).
-    metadata: { features: [RIDES_FEATURE] },
+    // Features other singletrack servers check before sending something new (#1775: ridden tracks of remote participants;
+    // #1822: joining an outing from a personal / group link with a claim).
+    metadata: { features: [RIDES_FEATURE, JOIN_LINK_FEATURE] },
   }));
 
   pruneRemoteOutings(db); // expired copies (#1477)
+  pruneClaims(db); // expired claims (#1822)
   if (opts.startQueue ?? true) void federation.startQueue(undefined);
   return federation;
 }

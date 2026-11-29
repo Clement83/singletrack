@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Person } from '@fedify/vocab';
 import { openDb } from '@/db';
-import { user } from '@/db/schema';
+import { outing, user } from '@/db/schema';
 import { ensureHandle } from '@/lib/federation/handle';
 
 const state = vi.hoisted(() => ({ db: undefined as unknown }));
@@ -85,6 +85,30 @@ describe('Fedify : identité (#1474)', () => {
     expect(ni.metadata.features).toContain('singletrack:rides');
     expect(announcesRides(ni)).toBe(true);
     expect(announcesRides({ metadata: {} })).toBe(false);
+    // #1822: joining an outing from a link with an account on another server.
+    expect(ni.metadata.features).toContain('singletrack:join-link');
+  });
+  it('Event non public : 404 sans claim, servi avec un claim valide de cette sortie, adressé sans Public (#1822)', async () => {
+    const { createClaim } = await import('@/lib/federation/claims');
+    const snap = { slug: '', name: 'B', geometry: { type: 'LineString', coordinates: [[6, 43], [6.01, 43]] }, bbox: [6, 43, 6.01, 43], start: [6, 43], distanceM: 800, elevationGainM: null, elevationLossM: null, minEle: null, maxEle: null, difficulty: null, loop: false, source: 'gpx', license: null, attribution: null, author: null, sourceUrl: null, takenAt: '2026-01-01' };
+    const mk = (id: string, visibility: 'invite' | 'public') => fed.db.insert(outing).values({ id, trackSnapshot: snap as never, title: `Sortie ${id}`, startsAt: new Date('2099-05-10T08:00:00Z'), meetingLat: 43, meetingLon: 6, visibility, ownerId: 'u1', createdBy: 'u1' }).run();
+    mk('o-priv', 'invite');
+    mk('o-other', 'invite');
+    mk('o-pub', 'public');
+    const ld = 'application/activity+json';
+    expect((await get(`${ORIGIN}/ap/outings/o-priv`, ld)).status).toBe(404);
+    const { code } = createClaim(fed.db, { outingId: 'o-priv', kind: 'group' });
+    fed.db.update(outing).set({ openLinkEnabled: true }).run();
+    const res = await get(`${ORIGIN}/ap/outings/o-priv?claim=${code}`, ld);
+    expect(res.status).toBe(200);
+    const ev = await res.json();
+    expect(ev.type).toBe('Event');
+    expect(ev.name).toBe('Sortie o-priv');
+    expect(JSON.stringify(ev)).not.toContain('Public');
+    expect((await get(`${ORIGIN}/ap/outings/o-other?claim=${code}`, ld)).status).toBe(404); // claim of another outing
+    expect((await get(`${ORIGIN}/ap/outings/o-priv?claim=${'x'.repeat(43)}`, ld)).status).toBe(404);
+    const pub = await (await get(`${ORIGIN}/ap/outings/o-pub`, ld)).json();
+    expect(JSON.stringify(pub)).toContain('Public');
   });
   it('trace roulée /ap/rides/<id> : requête non signée ou inconnue → 404 (#1775)', async () => {
     expect((await get(`${ORIGIN}/ap/rides/00000000-0000-4000-8000-000000000000`, 'application/activity+json')).status).toBe(404);

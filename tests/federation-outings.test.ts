@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { Accept, Create, Delete, Event, Join, Leave, PUBLIC_COLLECTION, Reject, TentativeAccept, Update } from '@fedify/vocab';
 import { openDb, type Db } from '@/db';
-import { friendship, invitation, outing, remoteOuting, remoteResponse, user } from '@/db/schema';
+import { friendship, invitation, outing, remoteActor, remoteOuting, remoteResponse, user } from '@/db/schema';
+import { claimFromPersonalLink } from '@/lib/federation/claim-links';
+import { hashToken, newToken } from '@/lib/outings/tokens';
 import { ensureHandle } from '@/lib/federation/handle';
 import { upsertRemoteActor } from '@/lib/federation/remote-actors';
 import {
-  buildEvent, deliverOutingWithFedify, eventData, joinUrl, listRemoteOutings, onDeleteEvent, onEvent, onJoinResult, onRemoteResponse,
+  buildEvent, deliverOutingWithFedify, eventData, eventForReader, joinUrl, listRemoteOutings, onDeleteEvent, onEvent, onJoinResult, onRemoteResponse,
   parseEvent, publishOuting, publishToActors, respondRemote, retractFromActor, type OutingDeliver, type OutingFedDeps, type OutingMsg,
 } from '@/lib/federation/outings';
 import { remotePairKey } from '@/lib/friends';
@@ -37,7 +39,7 @@ const deliverFrom = (from: Server): OutingDeliver => async (handle, to, msg) => 
   await as(target, async () => {
     if (msg.t === 'event') onEvent(target.db, sender.actorUrl, msg.data, msg.addressing === 'invite' ? [targetHandle] : [], mailer as never);
     else if (msg.t === 'delete') onDeleteEvent(target.db, sender.actorUrl, msg.objectUrl);
-    else if (msg.t === 'join') await onRemoteResponse(target.db, sender.actorUrl, msg.objectUrl, msg.answer, `https://${from.domain}/ap/joins/${msg.joinId}`, depsFor(target));
+    else if (msg.t === 'join') await onRemoteResponse(target.db, sender.actorUrl, msg.objectUrl, msg.answer, `https://${from.domain}/ap/joins/${msg.joinId}`, depsFor(target), msg.claimUrl ?? null);
     else if (msg.t === 'join-result') onJoinResult(target.db, sender.actorUrl, msg.joinUrl, msg.accepted, msg.reason ?? null);
   });
 };
@@ -279,6 +281,28 @@ describe('sorties entre serveurs (#1476)', () => {
     expect(countYes(dbA(), pub.id)).toBe(1);
   });
 
+  it('lien perso réclamé par un compte d’un autre serveur, sans être copain (#1822) : Event lu avec le claim, Join + instrument, rattaché', async () => {
+    const o = await newOuting({ visibility: 'invite' });
+    const token = newToken();
+    dbA().insert(invitation).values({ outingId: o.id, tokenHash: hashToken(token), name: 'Bob', status: 'yes' }).run();
+    const claim = await as(a, () => claimFromPersonalLink(dbA(), token, 'bob@b.example', { supports: async () => true }));
+    if (!claim.ok) throw new Error('claim');
+    expect(claim).toMatchObject({ answer: 'yes', eventUrl: `https://a.example/ap/outings/${o.id}` });
+    // Bob's server (P2, #1823): Event read with the claim, cached, answer already given sent with the claim.
+    const ev = (await as(a, () => eventForReader(dbA(), o.id, { claim: claim.claimUrl, signerUrl: actorUrl('b.example', 'bob') })))!;
+    expect(ev.to).toEqual([actorUrl('b.example', 'bob')]);
+    const cached = (await as(b, () => onEvent(b.db, actorUrl('a.example', 'alice'), ev.data, [])))!;
+    b.db.insert(remoteResponse).values({ remoteOutingId: cached.id, userId: 'ub2', answer: 'yes', state: 'sent', joinId: 'jclaim' }).run();
+    const alice = b.db.select().from(remoteActor).where(eq(remoteActor.actorUrl, actorUrl('a.example', 'alice'))).get()!;
+    await as(b, () => deliverFrom(b)('bob', alice, { t: 'join', joinId: 'jclaim', objectUrl: ev.data.objectUrl, answer: 'yes', claimUrl: claim.claimUrl }));
+    const inv = dbA().select().from(invitation).where(eq(invitation.outingId, o.id)).get()!;
+    const bobOnA = dbA().select().from(remoteActor).where(eq(remoteActor.actorUrl, actorUrl('b.example', 'bob'))).get()!;
+    expect(inv).toMatchObject({ remoteActorId: bobOnA.id, status: 'yes', name: 'Bob' });
+    expect(listRemoteOutings(b.db, 'ub2')[0]).toMatchObject({ id: cached.id, answer: 'yes', state: 'accepted', yesCount: 1 });
+    // Paul, friend of the organiser but not invited, still sees nothing.
+    expect(listRemoteOutings(b.db, 'up')).toEqual([]);
+  });
+
   it('copie en cache : refusée si l’objet n’est pas de l’acteur signataire, jamais écrasée par un autre ; Delete seulement par son auteur', async () => {
     const o = await newOuting({ visibility: 'public' });
     const data = (await as(a, () => eventData(dbA(), o)))!;
@@ -337,6 +361,7 @@ describe('envoi Fedify des sorties (#1476)', () => {
       await d({ t: 'join', joinId: 'j1', objectUrl: 'https://a.example/ap/outings/o1', answer: 'yes' });
       await d({ t: 'join', joinId: 'j2', objectUrl: 'https://a.example/ap/outings/o1', answer: 'maybe' });
       await d({ t: 'join', joinId: 'j3', objectUrl: 'https://a.example/ap/outings/o1', answer: 'no' });
+      await d({ t: 'join', joinId: 'j4', objectUrl: 'https://a.example/ap/outings/o1', answer: 'yes', claimUrl: 'https://a.example/ap/claims/c1' });
       await d({ t: 'join-result', joinUrl: joinUrl('j1'), accepted: false, reason: 'full' });
       await d({ t: 'join-result', joinUrl: joinUrl('j1'), accepted: true });
       await d({ t: 'delete', objectUrl: 'https://a.example/ap/outings/o1' });
@@ -347,12 +372,14 @@ describe('envoi Fedify des sorties (#1476)', () => {
     expect(acts[2]).toBeInstanceOf(Leave);
     expect((acts[0] as Join).objectId?.href).toBe('https://a.example/ap/outings/o1');
     expect((acts[0] as Join).id?.href).toBe('https://b.example/ap/joins/j1');
-    expect(acts[3]).toBeInstanceOf(Reject);
-    expect((acts[3] as Reject).summary?.toString()).toBe('full');
-    expect((acts[3] as Reject).objectId?.href).toBe('https://b.example/ap/joins/j1');
-    expect(acts[4]).toBeInstanceOf(Accept);
-    expect(acts[5]).toBeInstanceOf(Delete);
-    expect((acts[5] as Delete).objectId?.href).toBe('https://a.example/ap/outings/o1');
+    expect((acts[0] as Join).instrumentIds).toEqual([]);
+    expect((acts[3] as Join).instrumentIds.map((u) => u.href)).toEqual(['https://a.example/ap/claims/c1']); // #1822
+    expect(acts[4]).toBeInstanceOf(Reject);
+    expect((acts[4] as Reject).summary?.toString()).toBe('full');
+    expect((acts[4] as Reject).objectId?.href).toBe('https://b.example/ap/joins/j1');
+    expect(acts[5]).toBeInstanceOf(Accept);
+    expect(acts[6]).toBeInstanceOf(Delete);
+    expect((acts[6] as Delete).objectId?.href).toBe('https://a.example/ap/outings/o1');
   });
 
   it('branchement : modifier une sortie envoie un Update(Event) aux seuls invités distants (FEDERATION=on)', async () => {

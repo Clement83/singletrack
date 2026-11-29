@@ -43,6 +43,8 @@ import * as outingsMap from '@/app/api/outings/map/route';
 import * as outingsMapOne from '@/app/api/outings/map/[id]/route';
 import * as trackKml from '@/app/api/t/[slug]/kml/route';
 import * as guestRespond from '@/app/api/i/[token]/route';
+import * as guestRemoteClaim from '@/app/api/i/[token]/remote-claim/route';
+import * as groupRemoteClaim from '@/app/api/s/[slug]/remote-claim/route';
 import * as guestPhotos from '@/app/api/i/[token]/photos/route';
 import * as outingPhotos from '@/app/api/outings/[slug]/photos/route';
 import * as outingVideos from '@/app/api/outings/[slug]/videos/route';
@@ -242,6 +244,41 @@ describe('/api/i/[token] (invité sans compte)', () => {
   it('photos invité : 404 jeton inconnu', async () => {
     st.uid = null;
     expect((await guestPhotos.GET(new Request('http://x'), ctx('inconnu'))).status).toBe(404);
+  });
+});
+
+describe('claims pour un compte d’un autre serveur (#1822)', () => {
+  beforeEach(() => { vi.stubEnv('FEDERATION', 'on'); vi.stubEnv('BETTER_AUTH_URL', 'https://a.example'); st.uid = null; });
+  it('lien perso : 201 { claimUrl, eventUrl, answer } ; 404 inconnu ; 422 adresse invalide ; 409 rattaché ; 410 révoqué', async () => {
+    const { invitation } = await import('@/db/schema');
+    const { revokeInvitation } = await import('@/lib/outings');
+    const db = st.db as never as ReturnType<typeof openDb>['db'];
+    const inv = createInvitation(db, 'a', outingSlug, 'Léo') as unknown as { ok: true; token: string; id: string };
+    const res = await guestRemoteClaim.POST(json('POST', {}), ctx(inv.token));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body).toMatchObject({ answer: 'pending', eventUrl: expect.stringMatching(/^https:\/\/a\.example\/ap\/outings\//), claimUrl: expect.stringMatching(/^https:\/\/a\.example\/ap\/claims\//) });
+    expect(JSON.stringify(body)).not.toContain(inv.token);
+    expect((await guestRemoteClaim.POST(json('POST', {}), ctx('x'.repeat(43)))).status).toBe(404);
+    expect((await guestRemoteClaim.POST(json('POST', { target: 'pas une adresse' }), ctx(inv.token))).status).toBe(422);
+    const row = db.select().from(invitation).where(eq(invitation.tokenHash, (await import('@/lib/outings/tokens')).hashToken(inv.token))).get()!;
+    db.update(invitation).set({ userId: 'b' }).where(eq(invitation.id, row.id)).run();
+    expect(await (await guestRemoteClaim.POST(json('POST', {}), ctx(inv.token))).json()).toEqual({ error: 'alreadyClaimed' });
+    db.update(invitation).set({ userId: null }).where(eq(invitation.id, row.id)).run();
+    st.uid = 'a';
+    revokeInvitation(db, 'a', outingSlug, row.id);
+    st.uid = null;
+    expect((await guestRemoteClaim.POST(json('POST', {}), ctx(inv.token))).status).toBe(410);
+  });
+  it('lien de groupe : 201 si actif, 404 désactivé ou inconnu', async () => {
+    const db = st.db as never as ReturnType<typeof openDb>['db'];
+    const o = db.select().from(outing).where(eq(outing.slug, outingSlug)).get()!;
+    expect((await groupRemoteClaim.POST(json('POST', {}), ctx(o.openLinkToken))).status).toBe(404);
+    db.update(outing).set({ openLinkEnabled: true }).where(eq(outing.id, o.id)).run();
+    const res = await groupRemoteClaim.POST(json('POST', {}), ctx(o.openLinkToken));
+    expect(res.status).toBe(201);
+    expect((await res.json()).answer).toBe('pending');
+    expect((await groupRemoteClaim.POST(json('POST', {}), ctx('inconnu'))).status).toBe(404);
   });
 });
 

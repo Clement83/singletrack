@@ -842,7 +842,8 @@
     "alreadyOnOuting": "Ton compte est déjà rattaché à une autre invitation de cette sortie.",
     "alreadyClaimedByYou": "Cette invitation est déjà rattachée à ton compte.",
     "outingFrozen": "Cette sortie publique est figée : elle ne peut plus être modifiée ni annulée.",
-    "linkUnavailable": "Ce lien a été envoyé avant l’arrivée du chiffrement : impossible de le réafficher."
+    "linkUnavailable": "Ce lien a été envoyé avant l’arrivée du chiffrement : impossible de le réafficher.",
+    "serverIncompatible": "Ce serveur ne sait pas encore rejoindre une sortie d’un autre serveur."
   },
   "nav": {
     "main": "Navigation principale",

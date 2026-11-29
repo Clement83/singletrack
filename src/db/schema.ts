@@ -414,6 +414,27 @@ export const remoteRide = sqliteTable(
   (t) => [uniqueIndex('remote_ride_outing_user_idx').on(t.remoteOutingId, t.userId)],
 );
 
+/**
+ * Claim token (#1822): proof, handed to an account on another server, that it followed a personal or group link of this
+ * outing. 15 min, single use; only the SHA-256 of the code is stored (`/ap/claims/<code>` travels as the `Join` instrument).
+ */
+export const outingClaim = sqliteTable(
+  'outing_claim',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    codeHash: text('code_hash').notNull().unique(),
+    outingId: text('outing_id').notNull().references(() => outing.id, { onDelete: 'cascade' }),
+    /** Personal link: the invitation to attach. NULL for a group link (a new invitation is created). */
+    invitationId: text('invitation_id').references(() => invitation.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['personal', 'group'] }).notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+    usedAt: integer('used_at', { mode: 'timestamp' }),
+    usedByActorId: text('used_by_actor_id').references(() => remoteActor.id, { onDelete: 'set null' }),
+    createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [index('outing_claim_outing_idx').on(t.outingId), index('outing_claim_expires_idx').on(t.expiresAt)],
+);
+
 /** Server blocked by the admin (#1477): nothing is accepted or sent. `source`: typed by hand or imported from a shared list. */
 export const federationBlock = sqliteTable('federation_block', {
   domain: text('domain').primaryKey(),

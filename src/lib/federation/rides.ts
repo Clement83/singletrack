@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { getNodeInfo, signRequest } from '@fedify/fedify';
+import { signRequest } from '@fedify/fedify';
 import { Create, Delete, Document, Tombstone, Update } from '@fedify/vocab';
 import type { Db } from '@/db';
 import { invitation, outing, outingRide, remoteActor, remoteOuting, remoteRide } from '@/db/schema';
@@ -12,6 +12,7 @@ import { getFederation } from './index';
 import { getHandle } from './handle';
 import { getRemoteActor } from './remote-actors';
 import { isDomainBlocked, logRefusal } from './moderation';
+import { announcesFeature, readBounded, serverAnnounces } from './nodeinfo';
 import { listRemoteOutings, localOutingId, organizerOf, sanitizeGeometry } from './outings';
 
 /**
@@ -287,23 +288,6 @@ export const deliverRideWithFedify: RideDeliver = async (handle, to, msg) => {
   await ctx.sendActivity({ identifier: handle }, recipient, activity);
 };
 
-/** Reads a body up to `max` bytes; null beyond (the rest is not downloaded). */
-export async function readBounded(res: Response, max: number): Promise<string | null> {
-  const len = Number(res.headers.get('content-length') ?? '0');
-  if (len > max || !res.body) return null;
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) { await reader.cancel().catch(() => {}); return null; }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
 /** Signed GET (the organiser's key), no redirect, 15 s, bounded size, then checked parse. */
 export const fetchRideWithFedify: RideFetch = async (handle, rideUrl) => {
   const ctx = getFederation().createContext(new URL(publicOrigin()), undefined);
@@ -320,40 +304,10 @@ export const fetchRideWithFedify: RideFetch = async (handle, rideUrl) => {
   } catch { return null; }
 };
 
-type G = typeof globalThis & { __singletrackRideSupport?: Map<string, { ok: boolean; at: number }> };
-const SUPPORT_TTL_MS = 3600_000;
-
 /** NodeInfo of the actor's server (a positive answer is cached one hour): `metadata.features` must list `singletrack:rides`. */
-export const supportsRidesViaNodeInfo: RideSupport = async (actorUrl) => {
-  const origin = new URL(actorUrl).origin;
-  const g = globalThis as G;
-  const cache = (g.__singletrackRideSupport ??= new Map());
-  const hit = cache.get(origin);
-  if (hit && Date.now() - hit.at < SUPPORT_TTL_MS) return hit.ok;
-  // Fedify refuses private addresses (production protection); the development flag (two local instances) reads it directly.
-  const info = process.env.FEDERATION_DEV_HTTP === '1' ? await devNodeInfo(origin) : await getNodeInfo(origin, { parse: 'none' }).catch(() => undefined);
-  const ok = announcesRides(info);
-  // Only a positive answer is remembered: a server that upgrades (or a transient error) is seen at the next upload.
-  if (ok) cache.set(origin, { ok, at: Date.now() });
-  return ok;
-};
+export const supportsRidesViaNodeInfo: RideSupport = (actorUrl) => serverAnnounces(new URL(actorUrl).origin, RIDES_FEATURE);
 
-/** Development only (`FEDERATION_DEV_HTTP=1`): `/.well-known/nodeinfo` then the 2.x document, bounded reads, no redirect. */
-async function devNodeInfo(origin: string): Promise<unknown> {
-  const get = async (url: string) => {
-    const res = await fetch(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(8_000) }).catch(() => null);
-    const text = res?.ok ? await readBounded(res, 256_000) : null;
-    try { return text ? JSON.parse(text) : null; } catch { return null; }
-  };
-  const wk = (await get(`${origin}/.well-known/nodeinfo`)) as { links?: { rel?: string; href?: string }[] } | null;
-  const href = wk?.links?.find((l) => l.rel?.startsWith('http://nodeinfo.diaspora.software/ns/schema/2.'))?.href;
-  return href && new URL(href).origin === origin ? get(href) : null;
-}
-
-export function announcesRides(nodeInfo: unknown): boolean {
-  const features = (nodeInfo as { metadata?: { features?: unknown } } | null | undefined)?.metadata?.features;
-  return Array.isArray(features) && features.includes(RIDES_FEATURE);
-}
+export const announcesRides = (nodeInfo: unknown): boolean => announcesFeature(nodeInfo, RIDES_FEATURE);
 
 export const defaultRideDeps: RideFedDeps = { deliver: deliverRideWithFedify, fetchRide: fetchRideWithFedify, supportsRides: supportsRidesViaNodeInfo };
 

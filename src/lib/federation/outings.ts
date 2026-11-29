@@ -21,6 +21,7 @@ import { getFederation } from './index';
 import { getHandle, userIdByHandle } from './handle';
 import { getRemoteActor } from './remote-actors';
 import { cacheHasRoom, isActorBlocked, isDomainBlocked, logRefusal, pruneRemoteOutings } from './moderation';
+import { consumeClaim, readClaim } from './claims';
 
 /**
  * Outings across servers (#1476, docs/federation.md §5 "Outings" and §10). **The organiser's server remains the
@@ -66,7 +67,8 @@ export type EventData = {
 export type OutingMsg =
   | { t: 'event'; verb: 'Create' | 'Update'; data: EventData; addressing: Addressing }
   | { t: 'delete'; objectUrl: string }
-  | { t: 'join'; joinId: string; objectUrl: string; answer: 'yes' | 'maybe' | 'no' }
+  /** `claimUrl` (#1822): claim from a personal / group link, sent as the activity's `instrument`. */
+  | { t: 'join'; joinId: string; objectUrl: string; answer: 'yes' | 'maybe' | 'no'; claimUrl?: string }
   | { t: 'join-result'; joinUrl: string; accepted: boolean; reason?: string }
   | { t: 'flag'; objectUrl: string; reason: string | null };
 export type OutingDeliver = (handle: string, to: ActorRow, msg: OutingMsg) => Promise<void>;
@@ -265,9 +267,15 @@ export async function retractFromActor(db: Db, outingId: string, remoteActorId: 
  * `Join` / `TentativeAccept` / `Leave` from a remote account on an outing of this instance. Same rules as for a local account
  * (visibility, closed outing, seats). Without rights: silence (the outing's existence is not confirmed).
  * Answer: `Accept` / `Reject` (reason `full` / `closed` / `forbidden`) then `Update(Event)` to that server only (up-to-date state).
+ *
+ * `claimUrl` (#1822, the activity's `instrument`): a valid claim of **this** outing proves the link was followed, so a stranger
+ * is accepted. Personal claim: that invitation gets the remote actor (already attached to another account ⇒ `forbidden`), its
+ * name, answers, rides and photos stay on the same row; group claim: new `remote` invitation. The claim is consumed only by an
+ * accepted answer; an invalid or expired claim falls back to the usual rule.
  */
 export async function onRemoteResponse(
-  db: Db, actorUrl: string, objectUrl: string | null, answer: 'yes' | 'maybe' | 'no', joinUrlStr: string | null, deps: OutingFedDeps = defaultOutingDeps,
+  db: Db, actorUrl: string, objectUrl: string | null, answer: 'yes' | 'maybe' | 'no', joinUrlStr: string | null,
+  deps: OutingFedDeps = defaultOutingDeps, claimUrl: string | null = null,
 ): Promise<void> {
   const actor = getRemoteActor(db, actorUrl);
   const id = localOutingId(objectUrl);
@@ -277,20 +285,33 @@ export async function onRemoteResponse(
   if (!actor || !o || !org || !handle) return;
   if (isDomainBlocked(db, actor.domain) || isActorBlocked(db, org, actor.id)) return;
 
-  const mine = db.select().from(invitation).where(and(eq(invitation.outingId, o.id), eq(invitation.remoteActorId, actor.id))).get();
-  const allowed = o.visibility === 'public' || !!mine || (o.visibility === 'friends' && remoteFriendActorIds(db, org).includes(actor.id));
+  const now = new Date();
+  const byActor = db.select().from(invitation).where(and(eq(invitation.outingId, o.id), eq(invitation.remoteActorId, actor.id))).get();
+  const found = claimUrl && !byActor ? readClaim(db, claimUrl, now) : null;
+  const claim = found && found.outing.id === o.id ? found.claim : null;
+  const claimed = claim?.kind === 'personal' && claim.invitationId
+    ? db.select().from(invitation).where(eq(invitation.id, claim.invitationId)).get() : undefined;
+  const mine = byActor ?? claimed;
+  const allowed = o.visibility === 'public' || !!mine || !!claim || (o.visibility === 'friends' && remoteFriendActorIds(db, org).includes(actor.id));
   if (!allowed) return;
   const reply = async (accepted: boolean, reason?: string) => {
     if (joinUrlStr) await send(db, deps, handle, actor, { t: 'join-result', joinUrl: joinUrlStr, accepted, reason });
     const data = eventData(db, o);
     if (data) await send(db, deps, handle, actor, { t: 'event', verb: 'Update', data: { ...data, ext: { ...data.ext, yesCount: countYes(db, o.id) } }, addressing: o.visibility });
   };
+  if (claimed && (claimed.userId || (claimed.remoteActorId && claimed.remoteActorId !== actor.id))) return reply(false, 'forbidden');
   if (mine?.revokedAt) return reply(false, 'forbidden');
   if (isClosed(o)) return reply(false, 'closed');
   if (answer === 'yes' && mine?.status !== 'yes' && o.maxParticipants != null && countYes(db, o.id, mine?.id) >= o.maxParticipants) return reply(false, 'full');
+  // Single use (`used_at IS NULL` condition): a claim consumed meanwhile proves nothing any more.
+  if (claim && !consumeClaim(db, claim.id, actor.id, now)) return;
 
-  const now = new Date();
-  if (mine) {
+  if (claimed && claim && !byActor) {
+    // Attaching (decision 8 of #1820): the same answer as the current one changes nothing but the remote actor.
+    const same = claimed.status === answer;
+    db.update(invitation).set({ remoteActorId: actor.id, updatedAt: now, ...(same ? {} : { status: answer, respondedAt: now }) })
+      .where(and(eq(invitation.id, claimed.id), isNull(invitation.userId), isNull(invitation.remoteActorId))).run();
+  } else if (mine) {
     db.update(invitation).set({ status: answer, respondedAt: now, updatedAt: now }).where(eq(invitation.id, mine.id)).run();
   } else if (answer !== 'no') {
     const { tokenHash } = newInviteToken();
@@ -300,6 +321,27 @@ export async function onRemoteResponse(
     }).run();
   }
   await reply(true);
+}
+
+/**
+ * `GET /ap/outings/<id>` (#1476, #1822): a public outing is served to anyone (`to` = Public). A non-public one only with a valid
+ * claim of that outing (`?claim=<code>`) or to a signing actor attached to a live invitation of it; `to` = that actor only.
+ */
+export function eventForReader(db: Db, outingId: string, reader: { claim?: string | null; signerUrl?: string | null }): { data: EventData; to: string[] } | null {
+  const o = db.select().from(outing).where(eq(outing.id, outingId)).get();
+  const data = o ? eventData(db, o) : null;
+  if (!o || !data) return null;
+  if (o.visibility === 'public') return { data, to: [PUBLIC_COLLECTION.href] };
+  let signerHost: string | null = null;
+  try { signerHost = reader.signerUrl ? new URL(reader.signerUrl).host : null; } catch { return null; }
+  if (signerHost && isDomainBlocked(db, signerHost)) return null;
+  const found = reader.claim ? readClaim(db, reader.claim) : null;
+  const byClaim = found?.outing.id === o.id;
+  const signer = reader.signerUrl ? getRemoteActor(db, reader.signerUrl) : undefined;
+  const bySigner = !!signer && !!db.select({ id: invitation.id }).from(invitation)
+    .where(and(eq(invitation.outingId, o.id), eq(invitation.remoteActorId, signer.id), isNull(invitation.revokedAt))).get();
+  if (!byClaim && !bySigner) return null;
+  return { data, to: reader.signerUrl ? [reader.signerUrl] : [] };
 }
 
 // ───────────────────────── Guest side (cache of remote outings) ─────────────────────────
@@ -472,7 +514,7 @@ export const deliverOutingWithFedify: OutingDeliver = async (handle, to, msg) =>
     activity = new Flag({ id: aid('flag'), actor: me, objects: [target, new URL(msg.objectUrl)], content: msg.reason, tos: [target] });
   } else if (msg.t === 'join') {
     const C = msg.answer === 'yes' ? Join : msg.answer === 'maybe' ? TentativeAccept : Leave;
-    activity = new C({ id: new URL(joinUrl(msg.joinId)), actor: me, object: new URL(msg.objectUrl), tos: [target] });
+    activity = new C({ id: new URL(joinUrl(msg.joinId)), actor: me, object: new URL(msg.objectUrl), instruments: msg.claimUrl ? [new URL(msg.claimUrl)] : [], tos: [target] });
   } else {
     const C = msg.accepted ? Accept : Reject;
     activity = new C({
