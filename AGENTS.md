@@ -109,7 +109,7 @@ Production runs **only** on images published by CI (`.github/workflows/images.ym
 4. Move `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD`, grouped by `Added` / `Changed` / `Fixed` / `Removed`, written for users, in English; leave an empty `## [Unreleased]` above it.
 5. Commit `chore(release): vX.Y.Z`, tag `git tag -a vX.Y.Z -m "vX.Y.Z"`, push `main` and the tag (`git push origin main vX.Y.Z`).
 6. Wait until the **Images** and **Release** workflows are green for the tag (GitHub API: `/repos/<owner>/singletrack/actions/runs?event=push&branch=vX.Y.Z`). The Release workflow fails if the tag does not match `package.json` or the CHANGELOG section is missing.
-7. Deploy the published images (instance-specific steps: `AGENTS.local.md`): pin `SINGLETRACK_TAG=X.Y.Z`, `pull`, `up -d`, healthcheck green, `/api/health` returns the new version.
+7. Deploy the published images (instance-specific steps: `AGENTS.local.md`; installation-specific post-release steps: see `AGENTS.local.md` too): pin `SINGLETRACK_TAG=X.Y.Z`, `pull`, `up -d`, healthcheck green, `/api/health` returns the new version.
 8. **Rollback**: set `SINGLETRACK_TAG` back to the previous version, `pull`, `up -d`. Migrations only move forward: if the release added one, check that the previous version still starts before rolling back (otherwise restore the database backup taken before the deploy).
 
 Never move or delete a published tag; a bad release is fixed by a new patch release.
