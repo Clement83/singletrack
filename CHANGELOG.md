@@ -7,6 +7,9 @@ Each release ticket writes the `## [X.Y.Z] - YYYY-MM-DD` section from the conven
 
 ## [Unreleased]
 
+### Added
+- **Join an outing from its link with an account on another server**: a personal or group link can be opened with `you@other-server`, the answer is sent to the organiser's server (announced in NodeInfo as `singletrack:join-link`); "Missing an outing? Add its link" in My outings.
+
 ## [0.12.0] - 2026-11-28
 
 ### Added
