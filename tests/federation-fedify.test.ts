@@ -74,6 +74,9 @@ describe('Fedify : identité (#1474)', () => {
     expect(idx.links[0].href).toBe(`${ORIGIN}/nodeinfo/2.1`);
     const ni = await (await get(`${ORIGIN}/nodeinfo/2.1`, 'application/json')).json();
     expect(ni.software.name).toBe('singletrack');
+    // #1816: the real application version (package.json via APP_VERSION), never a hard-coded fallback.
+    const { config: appConfig } = await import('@/lib/config');
+    expect(ni.software.version).toBe(appConfig.version);
     expect(ni.protocols).toEqual(['activitypub']);
     expect(ni.usage.users.total).toBe(1);
     expect(typeof ni.openRegistrations).toBe('boolean');

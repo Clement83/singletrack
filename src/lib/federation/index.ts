@@ -7,6 +7,7 @@ import { Accept, Activity, Create, Delete, Document, Endpoints, Event, Follow, J
 import { SqliteKvStore, SqliteMessageQueue } from '@fedify/sqlite';
 import { getDb } from '@/db';
 import { outing, user } from '@/db/schema';
+import { config as appConfig } from '../config';
 import { publicOrigin } from './config';
 import { userIdByHandle } from './handle';
 import { getUserKeyPair, publicKeyPem } from './keys';
@@ -199,7 +200,7 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
     .on(Activity, async (ctx, activity) => { await cacheActor(ctx, activity); });
 
   federation.setNodeInfoDispatcher('/nodeinfo/2.1', async () => ({
-    software: { name: 'singletrack', version: process.env.npm_package_version ?? '0.1.0', repository: process.env.SOURCE_URL ? new URL(process.env.SOURCE_URL) : undefined },
+    software: { name: 'singletrack', version: appConfig.version, repository: process.env.SOURCE_URL ? new URL(process.env.SOURCE_URL) : undefined },
     protocols: ['activitypub'],
     openRegistrations: process.env.AUTH_DISABLE_SIGNUP !== 'true',
     usage: { users: { total: db.select({ n: count() }).from(user).where(isNotNull(user.handle)).get()?.n ?? 0 }, localPosts: 0, localComments: 0 },
