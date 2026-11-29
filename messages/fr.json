@@ -901,6 +901,7 @@
     "gainUnknown": "D+ inconnu",
     "sort": {
       "label": "Trier",
+      "recent": "Mes traces, puis les plus récentes",
       "near": "Les plus proches de chez moi",
       "short": "Les plus courtes",
       "long": "Les plus longues",
@@ -919,6 +920,9 @@
       "sourceInfo": "D’où vient cette trace\u00a0?",
       "loadError": "Impossible de charger la trace",
       "loadErrorBody": "Réessaie dans un instant.",
+      "plan": "Planifier",
+      "seeMore": "Voir plus",
+      "mineBadge": "À moi",
       "prepareOuting": "Préparer une sortie",
       "gpx": "GPX",
       "more": "Plus d’actions",

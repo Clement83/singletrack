@@ -29,6 +29,10 @@ export type TrackSummary = {
   massifs: string[];
   /** #1590: visibility, only on **one's own** tracks (absent otherwise); used for the "My tracks" badge. */
   visibility?: 'public' | 'friends' | 'private';
+  /** #1817: the signed-in user is the author (list order, "Mine" badge). */
+  mine?: boolean;
+  /** #1817: last update (epoch ms), for the "most recent first" order of the panel list. */
+  updatedAt: number;
 };
 
 /** Maximum number of tracks served per request (#1428): beyond it, the closest to the view centre first. */
@@ -48,7 +52,7 @@ export function toleranceForZoom(zoom?: number): number {
 }
 
 /** Light start point of a track (#1530): everything but the geometry. */
-export type TrackStart = Pick<TrackSummary, 'slug' | 'name' | 'source' | 'difficulty' | 'loop' | 'distanceKm' | 'gainM' | 'start' | 'status' | 'visibility'>;
+export type TrackStart = Pick<TrackSummary, 'slug' | 'name' | 'source' | 'difficulty' | 'loop' | 'distanceKm' | 'gainM' | 'start' | 'status' | 'visibility' | 'mine' | 'updatedAt'>;
 
 const cache = new Map<string, TrackGeometry>();
 function simplified(id: string, updatedAt: Date, g: TrackGeometry, tol = MAP_TOLERANCE_M) {
@@ -135,6 +139,8 @@ export function queryTracks(
     geometry: opts.overview || opts.starts ? null : simplified(r.id, r.updatedAt, geoms.get(r.id) ?? { type: 'LineString', coordinates: [] }),
     massifs: r.massifs ?? [],
     status: r.status,
+    updatedAt: r.updatedAt.getTime(),
+    ...(opts.userId && r.createdBy === opts.userId ? { mine: true } : {}),
     ...(opts.userId && r.createdBy === opts.userId && r.visibility ? { visibility: r.visibility } : {}),
   }));
   return { tracks, total };

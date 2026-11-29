@@ -8,7 +8,7 @@ import type { GeoJSONSource } from 'maplibre-gl';
 import { CalendarDays, List, UserRound, Search, Route, SearchX, SlidersHorizontal, PencilRuler, Upload } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import BaseMap from '@/components/BaseMap';
-import { TrackCard, TrackCardSkeleton } from '@/components/track-card';
+import { TrackCardSkeleton } from '@/components/track-card';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -18,6 +18,8 @@ import { OutingView } from '@/components/outings/outing-view';
 import { OutingParticipants } from '@/components/outings/outing-participants';
 import { activeFilterCount, parseFilters, serializeFilters, type TrackFilters } from '@/lib/tracks/filters';
 import type { TrackStart, TrackSummary } from '@/lib/tracks/query';
+import { mineFirst, recentFirst } from '@/lib/tracks/list-order';
+import { TrackListCard } from '@/components/tracks/track-list-card';
 import { tracksAtStart } from '@/lib/tracks/same-start';
 import { VIEW_PARAMS, parseMapView, parseOpenTrack, floatingPadding, samePadding, viewChanged, viewQuery, writeMapView, type MapView } from '@/lib/tracks/map-view';
 import { LAST_EXPLORER_KEY } from '@/components/tracks/back-to-map';
@@ -42,7 +44,7 @@ import { ElevationProfile } from '@/components/elevation-profile';
 type ListPanel = { kind: 'list' } | { kind: 'group'; slugs: string[] };
 /** `from`: the list or group the track was opened from ("Back" button, #1582). */
 type Panel = ListPanel | { kind: 'filters' } | { kind: 'track'; slug: string; from?: ListPanel } | { kind: 'outing'; id: string } | null;
-type Sort = 'near' | 'short' | 'long' | 'gain' | 'name';
+type Sort = 'recent' | 'near' | 'short' | 'long' | 'gain' | 'name';
 type View = [number, number, number, number];
 
 const inView = (p: [number, number], v: View) => p[0] >= v[0] && p[0] <= v[2] && p[1] >= v[1] && p[1] <= v[3];
@@ -87,7 +89,7 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
   const [hover, setHover] = useState<string | null>(null);
   // Track hovered on the map (#1533): highlights its row in the list.
   const [overSlug, setOverSlug] = useState<string | null>(null);
-  const [sort, setSort] = useState<Sort>('near');
+  const [sort, setSort] = useState<Sort>('recent');
   const [draft, setDraft] = useState<string | null>(null);
   const q = draft ?? filters.q ?? '';
   // URL = source of truth of the filters (shareable, back button).
@@ -224,13 +226,14 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
     const list = (tracks ?? []).filter((t) => !view || inView(t.start, view));
     const d = (t: TrackStart) => haversine([home.lon, home.lat], t.start);
     const cmp: Record<Sort, (a: TrackStart, b: TrackStart) => number> = {
+      recent: recentFirst,
       near: (a, b) => d(a) - d(b),
       short: (a, b) => a.distanceKm - b.distanceKm,
       long: (a, b) => b.distanceKm - a.distanceKm,
       gain: (a, b) => (b.gainM ?? 0) - (a.gainM ?? 0),
       name: (a, b) => a.name.localeCompare(b.name, locale),
     };
-    return list.sort(cmp[sort]);
+    return mineFirst(list.sort(cmp[sort])); // #1817: my tracks first, whatever the sort
   }, [tracks, view, sort, home, locale]);
 
   const newHref = mapView ? `/new?${viewQuery(mapView)}` : '/new';
@@ -250,7 +253,7 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
 
   const selected = panel?.kind === 'track' ? (tracks?.find((t) => t.slug === panel.slug) ?? (pinned?.slug === panel.slug ? pinned : undefined)) : undefined;
   const hl = selected?.slug ?? (hover && hover !== 'pointer' ? hover : overSlug) ?? '';
-  const groupTracks = panel?.kind === 'group' ? (tracks ?? []).filter((t) => panel.slugs.includes(t.slug)) : [];
+  const groupTracks = panel?.kind === 'group' ? mineFirst((tracks ?? []).filter((t) => panel.slugs.includes(t.slug)).sort(recentFirst)) : [];
   // Dimmed preview when hovering a list row (#1583), desktop only (a tap opens the track directly).
   const [preview, setPreview] = useState<string | null>(null);
   const listHover = (slug: string) => ({
@@ -487,7 +490,7 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
           <div className="flex flex-col gap-3">
             {groupTracks.map((g) => (
               <div key={g.slug} data-slug={g.slug} {...listHover(g.slug)}>
-                <TrackCard onSelect={() => openTrack(g.slug, panel)} title={g.name} draft={g.status === 'draft'} visibility={g.visibility} distanceKm={g.distanceKm} elevationM={g.gainM} difficulty={g.difficulty ?? undefined} loop={g.loop} source={tTrack(`sources.${g.source}`)} />
+                <TrackListCard slug={g.slug} signedIn={signedIn} mine={g.mine} onSelect={() => openTrack(g.slug, panel)} title={g.name} draft={g.status === 'draft'} visibility={g.visibility} distanceKm={g.distanceKm} elevationM={g.gainM} difficulty={g.difficulty ?? undefined} loop={g.loop} />
               </div>
             ))}
           </div>
@@ -522,7 +525,7 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
         {panel?.kind === 'list' && (
           <div className="flex flex-col gap-3">
             <NativeSelect aria-label={t('sort.label')} value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-              {(['near', 'short', 'long', 'gain', 'name'] as const).map((k) => (
+              {(['recent', 'near', 'short', 'long', 'gain', 'name'] as const).map((k) => (
                 <option key={k} value={k}>{t(`sort.${k}`)}</option>
               ))}
             </NativeSelect>
@@ -540,7 +543,7 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
             )}
             {visible.map((tr) => (
               <div key={tr.slug} data-slug={tr.slug} {...listHover(tr.slug)} className={cn('rounded-xl transition-shadow', hl === tr.slug && 'ring-2 ring-ring')}>
-                <TrackCard onSelect={() => openTrack(tr.slug, { kind: 'list' })} title={tr.name} draft={tr.status === 'draft'} visibility={tr.visibility} distanceKm={tr.distanceKm} elevationM={tr.gainM} difficulty={tr.difficulty ?? undefined} loop={tr.loop} source={tTrack(`sources.${tr.source}`)} />
+                <TrackListCard slug={tr.slug} signedIn={signedIn} mine={tr.mine} onSelect={() => openTrack(tr.slug, { kind: 'list' })} title={tr.name} draft={tr.status === 'draft'} visibility={tr.visibility} distanceKm={tr.distanceKm} elevationM={tr.gainM} difficulty={tr.difficulty ?? undefined} loop={tr.loop} />
               </div>
             ))}
           </div>

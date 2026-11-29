@@ -128,6 +128,28 @@ test('liste : une ligne ouvre la fiche, Retour revient à la liste, ancien ?sel=
   await expect(page.getByRole('heading', { name: 'Traces sur la carte' })).toBeVisible();
 });
 
+// #1817: the list shows cards: mine first then the most recent, "Plan" goes straight to the outing form, "See more" opens the sheet.
+test('liste : cartes triées (mes traces d’abord), Planifier mène au formulaire, Voir plus ouvre la fiche', async ({ page }) => {
+  await load(page, '/');
+  const c = await page.evaluate(() => (window as unknown as Win).__explorerMap!.getCenter());
+  const starts = [
+    { ...mk('e2e-a', c.lng - 0.03, c.lat), updatedAt: 300 },
+    { ...mk('e2e-b', c.lng + 0.03, c.lat), updatedAt: 100, mine: true },
+    { ...mk('e2e-c', c.lng + 0.03, c.lat + 0.02), updatedAt: 200 },
+  ];
+  await page.route(/\/api\/tracks\?.*starts=1/, (r) => r.fulfill({ json: { tracks: starts, total: 3 } }));
+  await page.route(/\/api\/tracks\/e2e-[a-z]$/, (r) => r.fulfill({ json: sheetOf(starts.find((x) => r.request().url().endsWith(x.slug))!) }));
+  await load(page, '/?q=e2e');
+  await page.getByRole('button', { name: /^\d+ traces?$/ }).click();
+  await expect(page.locator('[data-slug]').first()).toHaveAttribute('data-slug', 'e2e-b');
+  await expect(page.locator('[data-slug]').nth(1)).toHaveAttribute('data-slug', 'e2e-a');
+  await expect(page.locator('[data-slug="e2e-b"]').getByText('À moi')).toBeVisible();
+  await expect(page.locator('[data-slug="e2e-a"]').getByRole('link', { name: 'Planifier' })).toHaveAttribute('href', '/sorties/nouvelle?trace=e2e-a');
+  await page.locator('[data-slug="e2e-a"]').getByRole('button', { name: 'Voir plus' }).click();
+  await expect(page).toHaveURL(/t=e2e-a/);
+  await expect(page.getByTestId('track-panel').getByText(/1,4\s*km/)).toBeVisible();
+});
+
 // #1607: no MapLibre error "Cannot add layer … before non-existing layer"; start points above the preview and the open track.
 test('carte : pas d’erreur « non-existing layer » et départs au-dessus de la trace ouverte', async ({ page }) => {
   const errors: string[] = [];

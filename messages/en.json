@@ -901,6 +901,7 @@
     "gainUnknown": "Climb unknown",
     "sort": {
       "label": "Sort",
+      "recent": "Mine first, then most recent",
       "near": "Closest to home",
       "short": "Shortest",
       "long": "Longest",
@@ -919,6 +920,9 @@
       "sourceInfo": "Where does this track come from?",
       "loadError": "Couldn’t load the track",
       "loadErrorBody": "Try again in a moment.",
+      "plan": "Plan",
+      "seeMore": "See more",
+      "mineBadge": "Mine",
       "prepareOuting": "Plan a ride",
       "gpx": "GPX",
       "more": "More actions",
