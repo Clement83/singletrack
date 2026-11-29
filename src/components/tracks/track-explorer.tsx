@@ -18,7 +18,7 @@ import { OutingView } from '@/components/outings/outing-view';
 import { OutingParticipants } from '@/components/outings/outing-participants';
 import { activeFilterCount, parseFilters, serializeFilters, type TrackFilters } from '@/lib/tracks/filters';
 import type { TrackStart, TrackSummary } from '@/lib/tracks/query';
-import { mineFirst, recentFirst } from '@/lib/tracks/list-order';
+import { latestMine, mineFirst, pinFirst, recentFirst } from '@/lib/tracks/list-order';
 import { TrackListCard } from '@/components/tracks/track-list-card';
 import { tracksAtStart } from '@/lib/tracks/same-start';
 import { VIEW_PARAMS, parseMapView, parseOpenTrack, floatingPadding, samePadding, viewChanged, viewQuery, writeMapView, type MapView } from '@/lib/tracks/map-view';
@@ -127,6 +127,31 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
     return () => ctl.abort();
   }, [mine]);
 
+  // "New outing" from /sorties (#1818): `?plan=1` fits my last track once and puts it first in the list.
+  const [lastSlug, setLastSlug] = useState<string | null>(null);
+  const planPending = useRef(signedIn && sp.get('plan') === '1' && !parseMapView(new URLSearchParams(sp.toString())));
+  useEffect(() => {
+    if (!planPending.current && sp.get('plan') !== '1') return;
+    planPending.current = false;
+    // The parameter primes only once: removed from the URL right away (no re-centering on reload).
+    const params = new URLSearchParams(window.location.search);
+    params.delete('plan');
+    const qs = params.toString();
+    window.history.replaceState(window.history.state, '', qs ? `${pathname}?${qs}` : pathname);
+    if (!signedIn) return;
+    fetch('/api/tracks?mine=1&overview=1')
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((d: { tracks: TrackSummary[] }) => {
+        const last = latestMine(d.tracks);
+        if (!last) return;
+        setLastSlug(last.slug);
+        setPanel({ kind: 'list' });
+        const b = last.bbox;
+        mapRef.current?.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: FIT_MARGIN, maxZoom: 14, duration: 600 });
+      })
+      .catch(() => {});
+  }, [sp, pathname, signedIn]);
+
   // Text search: wait for typing to end, then the URL takes over.
   useEffect(() => {
     if (draft === null) return;
@@ -233,8 +258,8 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
       gain: (a, b) => (b.gainM ?? 0) - (a.gainM ?? 0),
       name: (a, b) => a.name.localeCompare(b.name, locale),
     };
-    return mineFirst(list.sort(cmp[sort])); // #1817: my tracks first, whatever the sort
-  }, [tracks, view, sort, home, locale]);
+    return pinFirst(mineFirst(list.sort(cmp[sort])), lastSlug); // #1817: my tracks first, whatever the sort; #1818: last track on top
+  }, [tracks, view, sort, home, locale, lastSlug]);
 
   const newHref = mapView ? `/new?${viewQuery(mapView)}` : '/new';
   // Open track (`t`): reopened on arrival if still visible, ignored otherwise; then the URL follows the panel.
@@ -466,7 +491,7 @@ export function TrackExplorer({ home, signedIn = true }: { home: { lat: number; 
         title={panelTitle}
         description={panel?.kind === 'list' ? t('listDesc', { visible: visible.length, total }) : undefined}
         onSnapChange={setSheetSnap}
-        initialSnap={panel?.kind === 'track' || panel?.kind === 'outing' ? 0.5 : 0.92}
+        initialSnap={panel?.kind === 'track' || panel?.kind === 'outing' || (panel?.kind === 'list' && lastSlug) ? 0.5 : 0.92}
         tallFooter={(panel?.kind === 'track' && !!sheet) || (panel?.kind === 'outing' && !!outingTrack && outingTrack.profile.length > 1)}
         footer={
           panel?.kind === 'outing' && selectedOuting ? (

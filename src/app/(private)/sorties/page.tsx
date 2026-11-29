@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { CalendarDays, ChevronRight, History, Users } from 'lucide-react';
+import { CalendarDays, ChevronRight, History, Plus, Users } from 'lucide-react';
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDb } from '@/db';
@@ -136,6 +136,7 @@ export default async function Page() {
     <>
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:pt-16 pb-[calc(var(--spacing-nav)+2rem+env(safe-area-inset-bottom))] lg:pl-[calc(var(--spacing-rail)+1rem)]">
         <PageHeader title={t('title')} />
+        <Button asChild size="lg"><Link href="/?plan=1"><Plus aria-hidden /> {t('newOuting')}</Link></Button>
         {upcoming.length === 0 && past.length === 0 && joined.length === 0 && archivedCount === 0 ? (
           <EmptyState
             icon={CalendarDays}
