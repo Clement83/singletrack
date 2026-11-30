@@ -1393,6 +1393,8 @@
     "placeholder": "Colle le lien ou son code",
     "submit": "Joindre",
     "close": "Fermer",
+    "scan": "Scanner un QR code",
+    "scanStop": "Arrêter le scan",
     "errors": {
       "linkUnknown": "Ce lien n’est pas reconnu.",
       "remoteServerUnsupported": "Ce serveur ne sait pas encore rejoindre depuis un lien.",
@@ -1407,7 +1409,9 @@
       "invalid": "Lien invalide.",
       "tooManyRequests": "Trop de tentatives, réessaie dans un instant.",
       "generic": "Ça n’a pas marché, réessaie.",
-      "network": "Erreur réseau, réessaie."
+      "network": "Erreur réseau, réessaie.",
+      "cameraDenied": "Accès à la caméra refusé. Colle le lien à la place.",
+      "cameraUnavailable": "Caméra indisponible. Colle le lien à la place."
     }
   },
   "remoteJoin": {

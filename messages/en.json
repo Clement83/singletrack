@@ -1393,6 +1393,8 @@
     "placeholder": "Paste the link or its code",
     "submit": "Join",
     "close": "Close",
+    "scan": "Scan a QR code",
+    "scanStop": "Stop scanning",
     "errors": {
       "linkUnknown": "This link isn’t recognised.",
       "remoteServerUnsupported": "This server can’t join from a link yet.",
@@ -1407,7 +1409,9 @@
       "invalid": "Invalid link.",
       "tooManyRequests": "Too many attempts, try again shortly.",
       "generic": "That didn’t work, try again.",
-      "network": "Network error, try again."
+      "network": "Network error, try again.",
+      "cameraDenied": "Camera access denied. Paste the link instead.",
+      "cameraUnavailable": "Camera unavailable. Paste the link instead."
     }
   },
   "remoteJoin": {
