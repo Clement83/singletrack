@@ -37,6 +37,25 @@ export function parseAddress(input: unknown): { handle: string; domain: string }
   return m ? { handle: m[1].toLowerCase(), domain: m[2].toLowerCase() } : null;
 }
 
+/**
+ * What a person pastes or scans to add a friend (#1886): address `paul@server`, `@paul@server`, `acct:…`, or an actor profile
+ * URL (`https://server/ap/users/paul`, the content of the QR of `ShareCard`; also `https://server/@paul`). Spaces are ignored.
+ */
+export function parseFriendInput(input: unknown): { handle: string; domain: string } | null {
+  if (typeof input !== 'string') return null;
+  const clean = input.replace(/\s+/g, '');
+  const addr = parseAddress(clean);
+  if (addr) return addr;
+  if (!/^https?:\/\//i.test(clean)) return null;
+  try {
+    const u = new URL(clean);
+    const m = /^\/(?:ap\/users\/|users\/|@)([a-z0-9_]{1,64})\/?$/i.exec(u.pathname);
+    return m ? { handle: m[1].toLowerCase(), domain: u.host.toLowerCase() } : null;
+  } catch {
+    return null;
+  }
+}
+
 const accepted = (db: Db, id: string) => db.update(friendship).set({ status: 'accepted', respondedAt: new Date() }).where(eq(friendship.id, id)).run();
 
 /** Friendship row between my account and this remote actor. */
@@ -112,20 +131,21 @@ async function safeDeliver(deps: FedDeps, db: Db, userId: string, remoteActorId:
  * An address on this server is handled locally (local friend, no network).
  */
 export async function requestByAddress(db: Db, userId: string, input: unknown, deps: FedDeps = defaultDeps): Promise<FriendResult> {
-  const addr = parseAddress(input);
+  const addr = parseFriendInput(input);
   if (!addr) return { ok: false, error: 'invalidAddress' };
   if (!federationEnabled()) return { ok: false, error: 'federationOff' };
   if (addr.domain === instanceDomain().toLowerCase()) {
     const target = userIdByHandle(db, addr.handle);
     if (target === userId) return { ok: false, error: 'selfFriend' };
-    if (!target) return { ok: true };
+    if (!target) return { ok: false, error: 'addressNotFound' };
     const { requestByEmail } = await import('@/lib/friends');
     const email = db.select({ e: user.email }).from(user).where(eq(user.id, target)).get()?.e;
     return email ? requestByEmail(db, userId, email) : { ok: true };
   }
-  if (isDomainBlocked(db, addr.domain)) return { ok: true }; // same answer as an address not found
-  const found = await deps.resolve(addr);
-  if (!found || isDomainBlocked(db, new URL(found.actorUrl).host)) return { ok: true };
+  if (isDomainBlocked(db, addr.domain)) return { ok: false, error: 'blocked' };
+  const found = await deps.resolve(addr); // null: unknown address, or a server that does not answer / is not compatible
+  if (!found) return { ok: false, error: 'addressNotFound' };
+  if (isDomainBlocked(db, new URL(found.actorUrl).host)) return { ok: false, error: 'blocked' };
   const actor = upsertRemoteActor(db, found);
   const existing = findRemote(db, userId, actor.id);
   if (!existing) {
@@ -134,6 +154,8 @@ export async function requestByAddress(db: Db, userId: string, input: unknown, d
     await safeDeliver(deps, db, userId, actor.id, { t: 'follow', id });
   } else if (existing.status === 'pending' && existing.addresseeId === userId) {
     await acceptRemote(db, userId, existing, deps); // crossed request = acceptance
+  } else if (existing.status === 'accepted') {
+    return { ok: false, error: 'alreadyFriends' };
   }
   return { ok: true };
 }

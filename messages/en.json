@@ -839,6 +839,9 @@
     "invalidAddress": "That address doesn’t look valid (paul@server.org).",
     "federationOff": "Federation is turned off on this server.",
     "selfFriend": "You can’t be your own friend.",
+    "addressNotFound": "Address not found, or incompatible server.",
+    "blocked": "This server is blocked.",
+    "alreadyFriends": "You are already friends.",
     "notFriend": "This person isn’t your friend yet.",
     "alreadyLinked": "This friend is already linked to another contact.",
     "tooManyRequests": "Too many requests, try again later.",
@@ -1297,6 +1300,18 @@
     }
   },
   "friends": {
+    "addFriend": {
+      "trigger": "Add a friend from another server",
+      "title": "Add a friend",
+      "field": "Address or profile link",
+      "placeholder": "paul@mtb.example.org",
+      "scan": "Scan a QR code",
+      "scanStop": "Stop scanning",
+      "submit": "Add",
+      "close": "Close",
+      "cameraDenied": "Camera access denied. Type the address instead.",
+      "cameraUnavailable": "Camera unavailable. Type the address instead."
+    },
     "myAddressTitle": "My federated address",
     "back": "My riding buddies",
     "title": "My friends",

@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useErrorText } from '@/lib/use-error-text';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
+import { AddFriendSheet } from './add-friend-sheet';
 import { ShareCard } from '@/components/share/share-card';
 
 type Entry = { id: string; userId: string | null; name: string; remote?: { actorId?: string; handle: string; domain: string; profileUrl: string } };
@@ -27,7 +28,6 @@ export function FriendsScreen({ friends, incoming, outgoing, blocked = [], feder
   const errText = useErrorText();
   const router = useRouter();
   const [email, setEmail] = useState('');
-  const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState<string | null>(null);
 
@@ -119,20 +119,7 @@ export function FriendsScreen({ friends, incoming, outgoing, blocked = [], feder
           <ShareCard url={`/ap/users/${myAddress.split('@')[0]}`} code={myAddress} codeLabel={tcard('codeAddress')} title={t('myAddressTitle')} />
         </section>
       )}
-      {federation && (
-        <form
-          className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm"
-          onSubmit={async (ev) => {
-            ev.preventDefault();
-            if (await call('/api/friends', 'POST', { address })) { setAddress(''); toast.success(t('requestSent')); }
-          }}
-        >
-          <Field label={t('remoteLabel')} hint={myAddress ? t('remoteHintMine', { address: myAddress }) : t('remoteHint')}>
-            {(p) => <Input {...p} type="text" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={t('remotePlaceholder')} value={address} onChange={(e) => setAddress(e.target.value)} required />}
-          </Field>
-          <Button type="submit" size="lg" variant="secondary" disabled={busy || !address.trim()}><Send aria-hidden /> {t('ask')}</Button>
-        </form>
-      )}
+      {federation && <AddFriendSheet />}
       {section(t('outgoing'), outgoing, (e) => remove(e, t('cancel')))}
       {friends.length === 0 && incoming.length === 0 && outgoing.length === 0
         ? <p className="text-muted-foreground">{t('empty')}</p>

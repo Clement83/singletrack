@@ -4,7 +4,7 @@ import { contact, user } from '@/db/schema';
 import { changeHandle, ensureHandle, hasRemoteFriends } from '@/lib/federation/handle';
 import { upsertRemoteActor } from '@/lib/federation/remote-actors';
 import {
-  followUrl, onAccept, onFollow, onReject, onUndoFollow, parseAddress, removeFederated, requestByAddress, respondFederated,
+  followUrl, onAccept, onFollow, onReject, onUndoFollow, parseAddress, parseFriendInput, removeFederated, requestByAddress, respondFederated,
   type Deliver, type FedDeps, type Outbound,
 } from '@/lib/federation/friends';
 import { areFriends, linkContact, listFriends } from '@/lib/friends';
@@ -78,8 +78,8 @@ describe('copains entre serveurs (#1475)', () => {
     expect(a.log.map((m) => m.t)).toEqual(['follow', 'accept']);
   });
 
-  it('adresse introuvable : même réponse, rien créé ; adresse invalide, soi-même et fédération coupée refusés', async () => {
-    expect(await requestByAddress(a.db, 'ua', 'zorro@b.example', depsFor(a))).toEqual({ ok: true });
+  it('adresse introuvable : erreur dédiée (#1886), rien créé ; adresse invalide, soi-même et fédération coupée refusés', async () => {
+    expect(await requestByAddress(a.db, 'ua', 'zorro@b.example', depsFor(a))).toEqual({ ok: false, error: 'addressNotFound' });
     expect(listFriends(a.db, 'ua').outgoing).toEqual([]);
     expect(a.log).toEqual([]);
     expect(await requestByAddress(a.db, 'ua', 'nimporte', depsFor(a))).toEqual({ ok: false, error: 'invalidAddress' });
@@ -174,5 +174,17 @@ describe('copains entre serveurs (#1475)', () => {
     // A remote friend has no local account: offered as `remote:<actor>` (ActivityPub invitation, #1476), not locally.
     const o = { id: 'o', ownerId: 'ua', createdBy: 'ua', visibility: 'friends', participantsCanInvite: false, status: 'planned', startsAt: new Date(Date.now() + 864e5) } as never;
     expect(listInvitableFriends(a.db, 'ua', o)).toEqual([{ userId: `remote:${f.remote!.actorId}`, name: 'paul · b.example' }]);
+  });
+});
+
+describe('parseFriendInput (#1886)', () => {
+  it('accepte adresse, @adresse, acct:, espaces et URL de profil', () => {
+    const want = { handle: 'paul', domain: 'b.example' };
+    for (const v of ['paul@b.example', '@paul@b.example', ' acct:Paul@B.example ', 'paul @ b.example', 'https://b.example/ap/users/paul', 'https://b.example/ap/users/paul/', 'https://b.example/@paul', 'http://B.example/users/paul'])
+      expect(parseFriendInput(v)).toEqual(want);
+  });
+  it('refuse le reste', () => {
+    for (const v of ['', 'paul', 'https://b.example/', 'https://b.example/ap/users/paul/inbox', 'ftp://b.example/ap/users/paul', null, 42])
+      expect(parseFriendInput(v)).toBeNull();
   });
 });

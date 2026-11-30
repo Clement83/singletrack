@@ -86,7 +86,7 @@ describe('serveur bloqué', () => {
     const resolve = vi.fn(async () => null);
     const deliver = vi.fn(async () => {});
     blockDomain(db, 'evil.example');
-    expect(await requestByAddress(db, 'ua', 'paul@evil.example', { resolve, deliver })).toEqual({ ok: true });
+    expect(await requestByAddress(db, 'ua', 'paul@evil.example', { resolve, deliver })).toEqual({ ok: false, error: 'blocked' });
     expect(resolve).not.toHaveBeenCalled();
     // a friend already there (block added outside the purge) receives nothing any more; another server still receives
     friend('b.example');

@@ -839,6 +839,9 @@
     "invalidAddress": "Cette adresse n’a pas l’air valide (paul@serveur.fr).",
     "federationOff": "La fédération est désactivée sur ce serveur.",
     "selfFriend": "Tu ne peux pas être ton propre copain.",
+    "addressNotFound": "Adresse introuvable, ou serveur incompatible.",
+    "blocked": "Ce serveur est bloqué.",
+    "alreadyFriends": "Vous êtes déjà copains.",
     "notFriend": "Cette personne n’est pas encore ton copain.",
     "alreadyLinked": "Ce copain est déjà lié à un autre pote.",
     "tooManyRequests": "Trop de demandes, réessaie plus tard.",
@@ -1297,6 +1300,18 @@
     }
   },
   "friends": {
+    "addFriend": {
+      "trigger": "Ajouter un copain d’un autre serveur",
+      "title": "Ajouter un copain",
+      "field": "Adresse ou lien de profil",
+      "placeholder": "paul@vtt.chezpaul.fr",
+      "scan": "Scanner un QR code",
+      "scanStop": "Arrêter le scan",
+      "submit": "Ajouter",
+      "close": "Fermer",
+      "cameraDenied": "Accès à la caméra refusé. Saisis l’adresse à la place.",
+      "cameraUnavailable": "Caméra indisponible. Saisis l’adresse à la place."
+    },
     "myAddressTitle": "Mon adresse fédérée",
     "back": "Mes potes",
     "title": "Mes copains",

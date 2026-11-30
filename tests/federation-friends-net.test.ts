@@ -79,7 +79,7 @@ describe('résolution par adresse (#1475)', () => {
 });
 
 describe('/api/friends avec copains distants (#1475)', () => {
-  it('adresse : 422 si fédération coupée ou adresse invalide ; réponse neutre si introuvable ; PATCH / DELETE sur une demande distante', async () => {
+  it('adresse : 422 si fédération coupée ou adresse invalide ; 422 addressNotFound si introuvable (#1886) ; PATCH / DELETE sur une demande distante', async () => {
     const h = openDb(':memory:');
     state.db = h;
     h.db.insert(user).values({ id: 'u1', name: 'Alice', email: 'a@x.fr' }).run();
@@ -92,7 +92,9 @@ describe('/api/friends avec copains distants (#1475)', () => {
     expect(await (await post({ address: 'paul@b.example' })).json()).toEqual({ error: 'federationOff' });
     vi.stubEnv('FEDERATION', 'on');
     lookup = async () => null;
-    expect((await post({ address: 'paul@b.example' })).status).toBe(202);
+    const missing = await post({ address: 'paul@b.example' });
+    expect(missing.status).toBe(422);
+    expect(await missing.json()).toEqual({ error: 'addressNotFound' });
     expect(listFriends(h.db, 'u1').outgoing).toEqual([]);
 
     lookup = async () => new Person({ id: new URL('https://b.example/ap/users/paul'), preferredUsername: 'paul', inbox: new URL('https://b.example/ap/users/paul/inbox') });
