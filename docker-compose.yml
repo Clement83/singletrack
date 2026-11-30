@@ -113,6 +113,12 @@ services:
       HOME: /tmp
     volumes:
       - ./data:/app/data
+    # Pas de port : on vérifie que le worker est bien le PID 1 (#1871).
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q offline-worker /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   tools:
     profiles: [tools]
