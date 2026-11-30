@@ -1414,6 +1414,16 @@
       "cameraUnavailable": "Camera unavailable. Paste the link instead."
     }
   },
+  "inviteWelcome": {
+    "title": "Welcome! Do you have an account?",
+    "haveAccount": "I have an account",
+    "createAccount": "Create an account",
+    "guest": "Continue as a guest",
+    "whichServer": "Where is your account?",
+    "thisServer": "On this server",
+    "otherServer": "On another server",
+    "back": "Back"
+  },
   "remoteJoin": {
     "trigger": "Join with my account",
     "triggerAfter": "Add to my singletrack account",

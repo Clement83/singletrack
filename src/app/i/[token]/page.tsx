@@ -8,6 +8,9 @@ import { user as userTable } from '@/db/schema';
 import { BackToMap } from '@/components/tracks/back-to-map';
 import { ConditionsBlock, ConditionsLine, ConditionsSummary } from '@/components/conditions-block';
 import { GuestClaim } from '@/components/outings/guest-claim';
+import { InviteWelcome } from '@/components/outings/invite-welcome';
+import { shouldShowWelcome } from '@/lib/outings/invite-welcome';
+import { signUpDisabled } from '@/lib/auth';
 import { RemoteJoinSheet } from '@/components/outings/remote-join-sheet';
 import { federationEnabled } from '@/lib/federation/config';
 import { InviteFriends } from '@/components/outings/invite-friends';
@@ -65,10 +68,12 @@ export default async function Page({ params }: { params: Promise<{ token: string
   const photos = listPhotos(db, o.id, { kind: 'guest', invitationId: inv.id });
   const videos = listVideos(db, o.id, { kind: 'guest', invitationId: inv.id });
   const step = nextStep({ role: 'guest', answer: inv.status, past: closed, organizerName, meetingLabel: o.meetingLabel, startsAt: o.startsAt, now: new Date(), photoCount: photos.length, locale });
+  const showWelcome = shouldShowWelcome({ signedIn: !!viewer, attached: !!inv.userId, answered: inv.status !== 'pending', closed, cancelled: o.status === 'cancelled' });
   const shareText = t('message', { title: o.title, date: formatShareDate(o.startsAt, locale) });
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+      {showWelcome && <InviteWelcome storageToken={token} source={{ token }} nextPath={`/i/${token}`} federated={federationEnabled()} canSignUp={!signUpDisabled()} />}
       <OutingView
         role="guest"
         presentation="page"
@@ -80,6 +85,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
         headerAction={groupPath ? <HeaderShareButton sharePath={groupPath} shareText={shareText} title={o.title} /> : undefined}
         notices={
           <>
+            {claimState === 'available' && !closed && <GuestClaim token={token} state="available" />}
             {o.status === 'cancelled' && (
               <p role="status" className="rounded-lg bg-destructive-soft px-3 py-2.5 text-small font-medium text-destructive">{tg('cancelled')}</p>
             )}
@@ -122,7 +128,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
             {federationEnabled() && !inv.userId && !closed && (
               <RemoteJoinSheet source={{ token }} label={tr(inv.status === 'pending' ? 'trigger' : 'triggerAfter')} loginHref={`/login?next=${encodeURIComponent(`/i/${token}`)}`} />
             )}
-            {claimState && <GuestClaim token={token} state={claimState} />}
+            {claimState && claimState !== 'available' && <GuestClaim token={token} state={claimState} />}
           </>
         }
         summary={closed && o.status !== 'cancelled' && referenceRide(db, o) ? (

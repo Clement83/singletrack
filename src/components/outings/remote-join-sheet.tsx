@@ -27,10 +27,18 @@ type Known = (typeof KNOWN)[number];
  * floating card on desktop) with a single address field. On success the browser goes to the page of the person's server.
  * `label` = the trigger's text ("Join with my account" / "Add to my singletrack account").
  */
-export function RemoteJoinSheet({ source, label, loginHref }: { source: RemoteJoinSource; label: string; loginHref?: string | (() => string) }) {
+export function RemoteJoinSheet({ source, label, loginHref, controlled }: {
+  source: RemoteJoinSource;
+  label?: string;
+  loginHref?: string | (() => string);
+  /** Opened from outside (#1881, welcome window): no trigger button; `onClose` is called when the sheet closes. */
+  controlled?: { open: boolean; onClose: () => void };
+}) {
   const t = useTranslations('remoteJoin');
   const ref = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlled ? controlled.open : ownOpen;
+  const setOpen = (v: boolean) => { if (controlled) { if (!v) controlled.onClose(); } else setOwnOpen(v); };
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Known | 'generic' | 'network' | null>(null);
@@ -38,7 +46,11 @@ export function RemoteJoinSheet({ source, label, loginHref }: { source: RemoteJo
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      setTarget(remembered());
+      setError(null);
+      d.showModal();
+    }
     if (!open && d.open) d.close();
   }, [open]);
 
@@ -72,7 +84,7 @@ export function RemoteJoinSheet({ source, label, loginHref }: { source: RemoteJo
   const errorKey = error === 'serverIncompatible' ? 'remoteServerUnsupported' : error;
   return (
     <>
-      <Button type="button" variant="ghost" className="self-start text-small text-muted-foreground" onClick={show} data-testid="remote-join-trigger">{label}</Button>
+      {!controlled && <Button type="button" variant="ghost" className="self-start text-small text-muted-foreground" onClick={show} data-testid="remote-join-trigger">{label}</Button>}
       <dialog
         ref={ref}
         aria-label={t('title')}

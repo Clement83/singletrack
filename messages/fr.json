@@ -1414,6 +1414,16 @@
       "cameraUnavailable": "Caméra indisponible. Colle le lien à la place."
     }
   },
+  "inviteWelcome": {
+    "title": "Bienvenue ! Tu as un compte ?",
+    "haveAccount": "J’ai un compte",
+    "createAccount": "Créer un compte",
+    "guest": "Continuer en invité",
+    "whichServer": "Où est ton compte ?",
+    "thisServer": "Sur ce serveur",
+    "otherServer": "Sur un autre serveur",
+    "back": "Retour"
+  },
   "remoteJoin": {
     "trigger": "Rejoindre avec mon compte",
     "triggerAfter": "Ajouter à mon compte singletrack",
