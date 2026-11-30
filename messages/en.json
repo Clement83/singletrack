@@ -54,8 +54,6 @@
     "appDevices": {
       "title": "Android app",
       "pair": "Pair the app",
-      "qrAlt": "Pairing QR code",
-      "code": "Pairing code",
       "lastUsed": "Used on {date}",
       "neverUsed": "Never used",
       "revoke": "Unpair {name}",
@@ -78,8 +76,6 @@
     "version": "Version {version}",
     "close": "Close",
     "fedTitle": "My federated address",
-    "fedCopy": "Copy my address",
-    "fedCopied": "Address copied.",
     "fedEdit": "Change my handle",
     "fedEditHint": "You can change it only once: friends remember this address.",
     "fedHandleLabel": "Handle",
@@ -395,12 +391,22 @@
     }
   },
   "share": {
-    "qr": {
-      "button": "QR code",
-      "close": "Close",
-      "alt": "Outing QR code",
-      "scan": "Scan it with the companion app or your phone’s camera.",
-      "personal": "Personal link: don’t share it."
+    "card": {
+      "tabs": { "link": "Link", "qr": "QR code", "code": "Code" },
+      "share": "Share",
+      "copyLink": "Copy the link",
+      "linkCopied": "Link copied",
+      "copyCode": "Copy the code",
+      "codeCopied": "Copied",
+      "copyFailed": "Couldn’t copy: select it by hand.",
+      "qrAlt": "QR code of the link",
+      "scan": "Scan it with your phone’s camera or the companion app.",
+      "personal": "Personal link: don’t share it.",
+      "personalTitle": "Your personal link",
+      "groupTitle": "Group link",
+      "codeInvite": "Invitation code",
+      "codeAddress": "Address",
+      "codePairing": "Pairing code"
     },
     "title": "Share and get ready",
     "share": "Share the ride",
@@ -1291,6 +1297,7 @@
     }
   },
   "friends": {
+    "myAddressTitle": "My federated address",
     "back": "My riding buddies",
     "title": "My friends",
     "mine": "My friends",

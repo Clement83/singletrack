@@ -1,5 +1,6 @@
 'use client';
 
+import { ShareCard } from '@/components/share/share-card';
 import { OutingSummary } from '@/components/outings/outing-summary/outing-summary';
 import { RemoteJoinSheet } from '@/components/outings/remote-join-sheet';
 import { useState } from 'react';
@@ -146,6 +147,12 @@ export function ComponentDemos() {
             {(p) => <Input {...p} inputMode="numeric" defaultValue="0" />}
           </Field>
           <Field label="Mot pour les invités">{(p) => <Textarea {...p} placeholder="On part à 8 h pétantes." />}</Field>
+        </div>
+      </Demo>
+
+      <Demo id="partage" title="Partage (ShareCard)">
+        <div className="rounded-2xl border border-border bg-card p-4">
+          <ShareCard url="https://example.org/i/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" code="AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" codeLabel="Code d’invitation" title="Sortie du dimanche" personal />
         </div>
       </Demo>
 

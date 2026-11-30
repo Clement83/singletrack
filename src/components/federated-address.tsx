@@ -3,27 +3,20 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Copy, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
+import { ShareCard } from '@/components/share/share-card';
 
 /** Federated address `handle@domain` (#1474): copy button, and a single change of the identifier. */
 export function FederatedAddress({ handle, address, canChange }: { handle: string; address: string; canChange: boolean }) {
   const t = useTranslations('userMenu');
+  const tc = useTranslations('share.card');
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(address);
-      toast.success(t('fedCopied'));
-    } catch {
-      toast.error(t('error'));
-    }
-  }
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -44,12 +37,7 @@ export function FederatedAddress({ handle, address, canChange }: { handle: strin
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-label uppercase text-muted-foreground">{t('fedTitle')}</h3>
-      <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 break-all rounded-xl bg-muted px-3 py-2 text-small">{address}</code>
-        <Button variant="outline" size="icon" aria-label={t('fedCopy')} onClick={() => void copy()}>
-          <Copy aria-hidden />
-        </Button>
-      </div>
+      <ShareCard url={`/ap/users/${handle}`} code={address} codeLabel={tc('codeAddress')} title={t('fedTitle')} />
       {canChange &&
         (editing ? (
           <form onSubmit={save} className="flex flex-col gap-3">

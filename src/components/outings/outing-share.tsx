@@ -1,11 +1,11 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { CalendarPlus, Copy, Download, Navigation, Share2 } from 'lucide-react';
+import { CalendarPlus, Download, Navigation, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { CalendarSubscribe } from '@/components/outings/calendar-subscribe';
-import { OutingQr } from '@/components/outings/outing-qr';
+import { ShareCard } from '@/components/share/share-card';
 import { MAP_APPS, directionsLinks } from '@/lib/outings/share';
 
 type Props = {
@@ -24,10 +24,10 @@ type Props = {
   feedUrl?: string;
   /** Help text under the "Share" button (or instead of it when there is no link). */
   hint?: string;
-  /** Path of the page to open with the companion app (#1735); absent = no "QR code" button. */
-  qrPath?: string | null;
-  /** The QR carries a guest's personal link (shows the "don't share" warning). */
-  qrPersonal?: boolean;
+  /** Guest's personal link (#1885): path `/i/<token>` and its token as the code; shown with the "don't share" mention. */
+  personal?: { path: string; code: string } | null;
+  /** Token of the open group link (code of the card); with `sharePath`. */
+  groupCode?: string | null;
 };
 
 type ShareArgs = {
@@ -75,27 +75,25 @@ export function HeaderShareButton({ sharePath, shareText, title }: { sharePath: 
  * GPX of the frozen track, directions to the meeting point in the chosen maps app. Secondary actions: on the guest
  * page, the GO button stays the main action.
  */
-export function OutingShare({ sharePath, shareText, title, icsHref, gpxHref, lat, lon, showDirections = true, feedUrl, hint, qrPath, qrPersonal }: Props) {
+export function OutingShare({ sharePath, shareText, title, icsHref, gpxHref, lat, lon, showDirections = true, feedUrl, hint, personal, groupCode }: Props) {
   const t = useTranslations('share');
   const links = directionsLinks(lat, lon);
-
-  const share = () => shareLink({ sharePath: sharePath!, title, shareText, t });
-  const copy = () => copyLink({ sharePath: sharePath!, shareText, t });
 
   return (
     <section aria-labelledby="share-title" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
       <h2 id="share-title" className="text-heading">{t('title')}</h2>
-      {sharePath && (
-        <div className="flex gap-2">
-          <Button variant="secondary" className="flex-1" onClick={() => void share()}>
-            <Share2 aria-hidden /> {t('share')}
-          </Button>
-          <Button variant="outline" className="shrink-0" onClick={() => void copy()} aria-label={t('copyLink')}>
-            <Copy aria-hidden />
-          </Button>
+      {sharePath && groupCode && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-label uppercase text-muted-foreground">{t('card.groupTitle')}</h3>
+          <ShareCard url={sharePath} code={groupCode} codeLabel={t('card.codeInvite')} title={title} shareText={shareText} />
         </div>
       )}
-      {qrPath && <OutingQr path={qrPath} title={title} personal={qrPersonal} />}
+      {personal && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-label uppercase text-muted-foreground">{t('card.personalTitle')}</h3>
+          <ShareCard url={personal.path} code={personal.code} codeLabel={t('card.codeInvite')} title={title} shareText={shareText} personal />
+        </div>
+      )}
       {hint && <p className="text-small text-muted-foreground text-pretty">{hint}</p>}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Button asChild variant="outline">

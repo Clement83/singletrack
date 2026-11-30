@@ -54,8 +54,6 @@
     "appDevices": {
       "title": "App Android",
       "pair": "Associer l’app",
-      "qrAlt": "QR code d’association",
-      "code": "Code d’association",
       "lastUsed": "Utilisée le {date}",
       "neverUsed": "Jamais utilisée",
       "revoke": "Dissocier {name}",
@@ -78,8 +76,6 @@
     "version": "Version {version}",
     "close": "Fermer",
     "fedTitle": "Mon adresse fédérée",
-    "fedCopy": "Copier mon adresse",
-    "fedCopied": "Adresse copiée.",
     "fedEdit": "Modifier mon identifiant",
     "fedEditHint": "Une seule modification possible : cette adresse est celle que tes copains retiennent.",
     "fedHandleLabel": "Identifiant",
@@ -395,12 +391,22 @@
     }
   },
   "share": {
-    "qr": {
-      "button": "QR code",
-      "close": "Fermer",
-      "alt": "QR code de la sortie",
-      "scan": "Scanne-le avec l’app compagnon ou l’appareil photo du téléphone.",
-      "personal": "Lien personnel : ne le partage pas."
+    "card": {
+      "tabs": { "link": "Lien", "qr": "QR code", "code": "Code" },
+      "share": "Partager",
+      "copyLink": "Copier le lien",
+      "linkCopied": "Lien copié",
+      "copyCode": "Copier le code",
+      "codeCopied": "Copié",
+      "copyFailed": "Copie impossible : sélectionne-le à la main.",
+      "qrAlt": "QR code du lien",
+      "scan": "Scanne-le avec l’appareil photo du téléphone ou l’app compagnon.",
+      "personal": "Lien personnel : ne le partage pas.",
+      "personalTitle": "Ton lien personnel",
+      "groupTitle": "Lien de groupe",
+      "codeInvite": "Code d’invitation",
+      "codeAddress": "Adresse",
+      "codePairing": "Code d’association"
     },
     "title": "Partager et préparer",
     "share": "Partager la sortie",
@@ -1291,6 +1297,7 @@
     }
   },
   "friends": {
+    "myAddressTitle": "Mon adresse fédérée",
     "back": "Mes potes",
     "title": "Mes copains",
     "mine": "Mes copains",

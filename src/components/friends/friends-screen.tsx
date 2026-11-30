@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useErrorText } from '@/lib/use-error-text';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
+import { ShareCard } from '@/components/share/share-card';
 
 type Entry = { id: string; userId: string | null; name: string; remote?: { actorId?: string; handle: string; domain: string; profileUrl: string } };
 type Blocked = { id: string; handle: string; domain: string; displayName: string | null };
@@ -21,6 +22,7 @@ export function FriendsScreen({ friends, incoming, outgoing, blocked = [], feder
   const tm = useTranslations('moderation');
   const tp = useTranslations('userProfile');
   const tc = useTranslations('common');
+  const tcard = useTranslations('share.card');
   const [toRemove, setToRemove] = useState<Entry | null>(null);
   const errText = useErrorText();
   const router = useRouter();
@@ -111,6 +113,12 @@ export function FriendsScreen({ friends, incoming, outgoing, blocked = [], feder
         <Button type="button" variant="secondary" disabled={busy} onClick={createLink}><Link2 aria-hidden /> {t('createLink')}</Button>
         {link && <p className="text-small break-all text-muted-foreground">{link}</p>}
       </form>
+      {federation && myAddress && (
+        <section className="flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 shadow-sm">
+          <h2 className="text-heading">{t('myAddressTitle')}</h2>
+          <ShareCard url={`/ap/users/${myAddress.split('@')[0]}`} code={myAddress} codeLabel={tcard('codeAddress')} title={t('myAddressTitle')} />
+        </section>
+      )}
       {federation && (
         <form
           className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-sm"
