@@ -18,7 +18,6 @@ import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/page-header';
 import { ArchiveButton } from '@/components/outings/archive-button';
 import { PasteLinkSheet } from '@/components/outings/paste-link-sheet';
-import { federationEnabled } from '@/lib/federation/config';
 import { RemoteAnswer } from '@/components/outings/remote-answer';
 import { listRemoteOutings, type RemoteOutingView } from '@/lib/federation/outings';
 
@@ -138,7 +137,10 @@ export default async function Page() {
     <>
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:pt-16 pb-[calc(var(--spacing-nav)+2rem+env(safe-area-inset-bottom))] lg:pl-[calc(var(--spacing-rail)+1rem)]">
         <PageHeader title={t('title')} />
-        <Button asChild size="lg"><Link href="/?plan=1"><Plus aria-hidden /> {t('newOuting')}</Link></Button>
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Button asChild size="lg" className="sm:flex-1"><Link href="/?plan=1"><Plus aria-hidden /> {t('newOuting')}</Link></Button>
+          <PasteLinkSheet />
+        </div>
         {upcoming.length === 0 && past.length === 0 && joined.length === 0 && archivedCount === 0 ? (
           <EmptyState
             icon={CalendarDays}
@@ -186,7 +188,6 @@ export default async function Page() {
             </ul>
           </details>
         )}
-        {federationEnabled() && <PasteLinkSheet />}
         <Button asChild variant="outline"><Link href="/sorties/historique"><History aria-hidden /> {t('history')}</Link></Button>
         <Button asChild variant="outline"><Link href="/sorties/potes"><Users aria-hidden /> {t('book')}</Link></Button>
         {(upcoming.length > 0 || past.length > 0) && (

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { X } from 'lucide-react';
+import { LogIn, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 
@@ -49,7 +49,7 @@ export function PasteLinkSheet() {
 
   return (
     <>
-      <Button type="button" variant="ghost" className="self-start text-small text-muted-foreground" onClick={() => { setLink(''); setError(null); setOpen(true); }} data-testid="paste-link-trigger">{t('trigger')}</Button>
+      <Button type="button" variant="outline" size="lg" onClick={() => { setLink(''); setError(null); setOpen(true); }} data-testid="paste-link-trigger"><LogIn aria-hidden /> {t('trigger')}</Button>
       <dialog
         ref={ref}
         aria-label={t('title')}
@@ -64,7 +64,7 @@ export function PasteLinkSheet() {
           </div>
           <Field label={t('field')} error={error ? t(`errors.${error}`) : undefined}>
             {(p) => (
-              <Input {...p} type="url" inputMode="url" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              <Input {...p} type="text" inputMode="url" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                 placeholder={t('placeholder')} value={link} onChange={(e) => setLink(e.target.value)} maxLength={400} required />
             )}
           </Field>

@@ -1380,11 +1380,11 @@
     }
   },
   "pasteLink": {
-    "trigger": "Missing an outing? Add its link",
-    "title": "Add an outing",
-    "field": "Outing link",
-    "placeholder": "https://…",
-    "submit": "Add",
+    "trigger": "Join an outing",
+    "title": "Join an outing",
+    "field": "Outing link or code",
+    "placeholder": "Paste the link or its code",
+    "submit": "Join",
     "close": "Close",
     "errors": {
       "linkUnknown": "This link isn’t recognised.",

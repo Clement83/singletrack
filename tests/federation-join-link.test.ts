@@ -4,7 +4,7 @@ import { openDb, type Db } from '@/db';
 import { remoteOuting, remoteResponse, user } from '@/db/schema';
 import { ensureHandle, isReservedHandle } from '@/lib/federation/handle';
 import { blockDomain } from '@/lib/federation/moderation';
-import { joinFromLink, parseOutingLink, resolveJoinTarget, type FromLinkDeps, type JoinLinkDeps } from '@/lib/federation/join-link';
+import { joinFromLink, normalizeLinkInput, parseOutingLink, resolveJoinTarget, type FromLinkDeps, type JoinLinkDeps } from '@/lib/federation/join-link';
 import { onJoinResult, respondRemote, type EventData, type OutingMsg } from '@/lib/federation/outings';
 import { safeNext } from '@/lib/safe-next';
 
@@ -140,6 +140,17 @@ describe('parseOutingLink / joinFromLink (#1825)', () => {
     for (const bad of ['javascript:alert(1)', 'http://a.example/sorties/o1', `https://u:p@a.example/i/${TOK}`, 'https://a.example/i/court', 'https://a.example/autre', 'https://localhost/sorties/o1', 'https://10.0.0.1/sorties/o1', 42, null])
       expect(parseOutingLink(bad)).toBeNull();
   });
+  it('saisie libre (#1879) : jeton seul, lien sans schéma, espaces ignorés', () => {
+    expect(normalizeLinkInput(`  ${TOK}\n`)).toEqual({ token: TOK });
+    expect(normalizeLinkInput(`b.example/i/${TOK}`)).toEqual({ link: `https://b.example/i/${TOK}` });
+    expect(normalizeLinkInput(`\n https://b.example/i/${TOK} \n`)).toEqual({ link: `https://b.example/i/${TOK}` });
+    expect(parseOutingLink(`https://b.example/i/${TOK}`)).not.toBeNull();
+    for (const bad of ['', '   ', 'deux mots', 'court', 42, null]) {
+      const r = normalizeLinkInput(bad);
+      expect(r === null || 'link' in r).toBe(true);
+    }
+    expect(normalizeLinkInput('')).toBeNull();
+  });
   const posts: string[] = [];
   let claimRes: { status: number; body: Record<string, unknown> | null } | null;
   let supported = true;
@@ -156,6 +167,10 @@ describe('parseOutingLink / joinFromLink (#1825)', () => {
 
   it('lien de ce serveur : redirection locale, aucun appel', async () => {
     expect(await joinFromLink(db, 'ub', `https://b.example/i/${TOK}`, fdeps)).toEqual({ ok: true, redirect: `/i/${TOK}` });
+    expect(posts).toEqual([]);
+  });
+  it('jeton seul inconnu ⇒ linkUnknown, sans appel réseau', async () => {
+    expect(await joinFromLink(db, 'ub', TOK, fdeps)).toEqual({ ok: false, error: 'linkUnknown' });
     expect(posts).toEqual([]);
   });
   it('lien inconnu / serveur incompatible', async () => {

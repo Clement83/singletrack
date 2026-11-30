@@ -1380,11 +1380,11 @@
     }
   },
   "pasteLink": {
-    "trigger": "Il manque une sortie\u202f? Ajouter son lien",
-    "title": "Ajouter une sortie",
-    "field": "Lien de la sortie",
-    "placeholder": "https://…",
-    "submit": "Ajouter",
+    "trigger": "Joindre une sortie",
+    "title": "Joindre une sortie",
+    "field": "Lien ou code de la sortie",
+    "placeholder": "Colle le lien ou son code",
+    "submit": "Joindre",
     "close": "Fermer",
     "errors": {
       "linkUnknown": "Ce lien n’est pas reconnu.",

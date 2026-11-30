@@ -12,6 +12,7 @@ import { readBounded } from './nodeinfo';
 import { defaultOutingDeps, onEvent, parseEvent, respondRemote, type EventData, type OutingFedDeps } from './outings';
 import { upsertRemoteActor } from './remote-actors';
 import { supportsJoinLink } from './claims';
+import { getInvitationByToken, getOutingByOpenToken } from '@/lib/outings/service';
 import type { Actor } from '@fedify/vocab';
 
 /**
@@ -152,6 +153,17 @@ export type ParsedOutingLink =
 const TOKEN = /^[A-Za-z0-9_-]{20,100}$/;
 const OUTING_ID = /^[A-Za-z0-9-]{1,64}$/;
 
+/** Pure (#1879): what the user typed, with surrounding whitespace dropped; a bare token is returned as `{ token }`, a link
+ *  without scheme gets `https://`. Anything else is passed through for `parseOutingLink`. */
+export function normalizeLinkInput(raw: unknown): { token: string } | { link: string } | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s || s.length > 400) return null;
+  if (TOKEN.test(s)) return { token: s };
+  if (/\s/.test(s)) return null;
+  return { link: /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}` };
+}
+
 /** Pure: recognised forms `/i/<token>`, `/s/<openToken>/join`, `/?o=<id>`, `/sorties/<id>`; https only (http with the dev flag). */
 export function parseOutingLink(link: unknown): ParsedOutingLink | null {
   const u = parseUrl(typeof link === 'string' ? link.trim() : link);
@@ -190,7 +202,15 @@ export const FROM_LINK_STATUS: Record<FromLinkError, number> = {
 
 export async function joinFromLink(db: Db, userId: string, link: unknown, deps?: Partial<FromLinkDeps>): Promise<FromLinkResult> {
   const d: FromLinkDeps = { ...defaultJoinLinkDeps, supports: supportsJoinLink, postClaim: postClaimWithFetch, ...deps };
-  const p = parseOutingLink(link);
+  const n = normalizeLinkInput(link);
+  if (!n) return { ok: false, error: 'linkUnknown' };
+  // Bare token (#1879): looked up on this server, personal invitation first, then the group link.
+  if ('token' in n) {
+    if (getInvitationByToken(db, n.token)) return { ok: true, redirect: `/i/${n.token}` };
+    if (getOutingByOpenToken(db, n.token)) return { ok: true, redirect: `/s/${n.token}/join` };
+    return { ok: false, error: 'linkUnknown' };
+  }
+  const p = parseOutingLink(n.link);
   if (!p) return { ok: false, error: 'linkUnknown' };
   // A link of this very server: no federation, just the local path (built from the validated parts only).
   if (p.origin === new URL(publicOrigin()).origin) {
