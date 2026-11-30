@@ -146,6 +146,14 @@ describe('parseOutingLink / joinFromLink (#1825)', () => {
   const fdeps: Partial<FromLinkDeps> = { ...deps, supports: async () => supported, postClaim: async (u) => { posts.push(u); return claimRes; } };
   beforeEach(() => { posts.length = 0; supported = true; claimRes = { status: 201, body: { claimUrl: CLAIM, eventUrl: URI, answer: 'yes' } }; });
 
+  it('fédération coupée : lien local accepté, lien distant ⇒ federationOff', async () => {
+    vi.stubEnv('FEDERATION', 'off');
+    expect(await joinFromLink(db, 'ub', `https://b.example/i/${TOK}`, fdeps)).toEqual({ ok: true, redirect: `/i/${TOK}` });
+    expect(await joinFromLink(db, 'ub', `https://a.example/i/${TOK}`, fdeps)).toEqual({ ok: false, error: 'federationOff' });
+    expect(posts).toEqual([]);
+    vi.stubEnv('FEDERATION', 'on');
+  });
+
   it('lien de ce serveur : redirection locale, aucun appel', async () => {
     expect(await joinFromLink(db, 'ub', `https://b.example/i/${TOK}`, fdeps)).toEqual({ ok: true, redirect: `/i/${TOK}` });
     expect(posts).toEqual([]);

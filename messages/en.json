@@ -1395,6 +1395,7 @@
       "expired": "This link has expired.",
       "closed": "This outing no longer accepts replies.",
       "blocked": "This server is blocked.",
+      "federationOff": "Outings from other servers aren’t enabled here.",
       "unreadable": "Couldn’t read that outing, try again.",
       "invalid": "Invalid link.",
       "tooManyRequests": "Too many attempts, try again shortly.",

@@ -1395,6 +1395,7 @@
       "expired": "Ce lien a expiré.",
       "closed": "Cette sortie n’accepte plus de réponses.",
       "blocked": "Ce serveur est bloqué.",
+      "federationOff": "Les sorties d’autres serveurs ne sont pas activées ici.",
       "unreadable": "Impossible de lire cette sortie, réessaie.",
       "invalid": "Lien invalide.",
       "tooManyRequests": "Trop de tentatives, réessaie dans un instant.",

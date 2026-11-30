@@ -7,7 +7,7 @@ import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 
-const KNOWN = ['linkUnknown', 'remoteServerUnsupported', 'alreadyClaimed', 'notFound', 'revoked', 'expired', 'closed', 'blocked', 'unreadable', 'invalid', 'tooManyRequests'] as const;
+const KNOWN = ['linkUnknown', 'remoteServerUnsupported', 'alreadyClaimed', 'notFound', 'revoked', 'expired', 'closed', 'blocked', 'federationOff', 'unreadable', 'invalid', 'tooManyRequests'] as const;
 type ErrorKey = (typeof KNOWN)[number] | 'generic' | 'network';
 
 /** "Missing an outing? Add its link" (#1825): paste a link followed without an account; goes to the attached outing. */

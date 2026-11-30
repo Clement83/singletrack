@@ -190,13 +190,14 @@ export const FROM_LINK_STATUS: Record<FromLinkError, number> = {
 
 export async function joinFromLink(db: Db, userId: string, link: unknown, deps?: Partial<FromLinkDeps>): Promise<FromLinkResult> {
   const d: FromLinkDeps = { ...defaultJoinLinkDeps, supports: supportsJoinLink, postClaim: postClaimWithFetch, ...deps };
-  if (!federationEnabled()) return { ok: false, error: 'federationOff' };
   const p = parseOutingLink(link);
   if (!p) return { ok: false, error: 'linkUnknown' };
   // A link of this very server: no federation, just the local path (built from the validated parts only).
   if (p.origin === new URL(publicOrigin()).origin) {
     return { ok: true, redirect: p.kind === 'personal' ? `/i/${p.token}` : p.kind === 'group' ? `/s/${p.openToken}/join` : `/sorties/${p.outingId}` };
   }
+  // Another server: needs federation.
+  if (!federationEnabled()) return { ok: false, error: 'federationOff' };
   if (isDomainBlocked(db, p.host)) return { ok: false, error: 'blocked' };
   if (!(await d.supports(p.host))) return { ok: false, error: 'remoteServerUnsupported' };
   let eventUrl: string, claimUrl: string | null = null, answer: unknown = null;
