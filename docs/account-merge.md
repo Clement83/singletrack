@@ -1,0 +1,211 @@
+# Merging two accounts from different servers — study (#1888, epic #1887)
+
+Status: study, 2026-11-30. No production code yet. This document says what to build, in which order, and with which risks, so that one person who ended up with two singletrack accounts on two federated servers can keep **one main account**.
+
+Scope decided by the maintainer (epic #1887): **merge into a main account**, not a continuous synchronisation of two live accounts (no standard exists for that). Upcoming outings organised by the old account **stay on the old server**, and the main account becomes their remote co-organiser.
+
+Vocabulary used below: **old account** = the one being retired (`alice@old.example`), **main account** = the one kept (`alice@new.example`); **old server** / **new server** = their servers.
+
+Throughout, three levels are kept apart:
+
+- **Standard**: written in a published specification or report.
+- **Common practice**: what Mastodon (and software that follows it) does, documented by that software.
+- **singletrack**: our own choice, which no other software is expected to understand.
+
+## 1. State of the art
+
+### 1.1 What exists
+
+| Topic | Level | What it says | Source |
+|---|---|---|---|
+| `Move` activity | Standard (vocabulary only) | ActivityStreams 2.0 defines `Move` ("the actor has moved object from origin to target"), nothing about accounts. | [Activity Vocabulary, `Move`](https://www.w3.org/TR/activitystreams-vocabulary/#dfn-move) |
+| Account move with `Move` + `alsoKnownAs` | Common practice (Mastodon), retro-specified in FEP-7628 (extended by FEP-8965) | The **new** account first lists the old one in `alsoKnownAs` ("alias"). The **old** account then sends `Move` with `actor` = `object` = old account, `target` = new account, addressed to its followers. The receiving server checks that the new account's `alsoKnownAs` points to the old one, then makes its local followers unfollow the old account and follow the new one. The old actor carries `movedTo` = new account. | [Mastodon, ActivityPub spec, "Account migration (`Move`)"](https://docs.joinmastodon.org/spec/activitypub/); FEP-7628 / FEP-8965 as cited by the SWICG report below (the FEP text itself was not readable during the study: Codeberg served an anti-scraper page) |
+| User-facing move in Mastodon | Common practice | Alias on the new account first, then "Move followers" from the old one (password required). Followers are moved automatically if their software supports `Move`, in batches for large lists; follows, blocks, mutes and bookmarks are moved by **CSV export/import**; **posts and media are not moved** ("technical limitations"). The old account becomes a redirect: no posting, cannot be followed, "profile moved" notice; a plain redirect can be cancelled, a move cannot be undone for the followers. **30-day cooldown** between two moves. The account archive (Activity Streams JSON, every 7 days) cannot be imported. | [Mastodon, "Moving or leaving accounts"](https://docs.joinmastodon.org/user/moving/) |
+| "Move Actor" operation | SWICG draft report | Steps: create new actor → new actor declares `alsoKnownAs` → old actor gets `movedTo` → old actor sends `Move` to all followers → each follower's server checks `alsoKnownAs` on the new actor **and** `movedTo` on the old one → sends `Follow` to the new actor and `Undo(Follow)` to the old one → the old profile URL redirects. Optional CSV export/import of the following list. Limits: fails if the old server is down or blocked; content (text, images, video) is **not** moved. | [SWICG, "Data Portability in ActivityPub"](https://swicg.github.io/activitypub-data-portability/) |
+| Content transfer between servers (LOLA) | SWICG draft report (0.3, open issues) | **Server-to-server pull**: the destination server copies the account's content from the source server, authorised by **OAuth** (scope `activitypub_account_portability`, one account), through a `migration` property on the actor (`outbox`, `content`, `following`, `blocked`, app-specific collections). Copied objects get new ids and a `previously` link to the old ones. Moving followers stays the job of `Move`, afterwards. HTTP 429 + `Retry-After` for rate limiting. | [SWICG, "LOLA Portability for ActivityPub"](https://swicg.github.io/activitypub-data-portability/lola) |
+| Identity proofs | FEP (draft) | FEP-c390 links identities with cryptographic proofs. Not needed here: both actors are already proven by their own servers (see §2). Not read in full during the study (same Codeberg issue). | FEP-c390 (codeberg.org/fediverse/fep) |
+| Misskey, Pixelfed | Common practice (not verified) | Both are commonly reported to accept Mastodon-style `Move`; their documentation was not checked during the study (Misskey's migration page returned 404). Treat as "probably compatible", test before claiming it. | — |
+
+### 1.2 What Fedify gives us (2.4.5, checked)
+
+- **Vocabulary only**: `Move` (`@fedify/vocab`), the actor properties `aliases` (serialised `alsoKnownAs`, getters `aliasIds` / `getAliases()`) and `successor` (serialised `movedTo`, getters `successorId` / `getSuccessor()`). Documented in the [Fedify vocabulary manual](https://fedify.dev/manual/vocab) (renamed properties table).
+- **No move logic**: no `Move` inbox handling, no `alsoKnownAs` verification, no follower migration. Nothing in `@fedify/fedify`'s code or its [inbox manual](https://fedify.dev/manual/inbox) mentions it. All of §3 is ours to write.
+
+**Throwaway prototype (not committed)**: a 15-line script run in the `app-dev` container built a `Person` with `aliases`, a `Person` with `successor` and a `Move`, serialised and parsed them back. Result, compact JSON-LD:
+
+```json
+{"id":"https://new.example/ap/users/alice","type":"Person","alsoKnownAs":"https://old.example/ap/users/alice"}
+{"id":"https://old.example/ap/users/alice","type":"Person","movedTo":"https://new.example/ap/users/alice"}
+{"id":"https://old.example/ap/users/alice#moves/1","type":"Move","actor":"https://old.example/ap/users/alice","object":"https://old.example/ap/users/alice","target":"https://new.example/ap/users/alice","to":"https://old.example/ap/users/alice/followers"}
+```
+
+This is exactly Mastodon's shape. Note: a single alias is serialised as a string, not an array; readers must accept both (Fedify's parser does).
+
+### 1.3 Consequences for singletrack
+
+- Friends move with **standard `Move` + `alsoKnownAs`** (interoperable with Mastodon for the actors who follow us).
+- Content (tracks, outings, rides, photos, videos) has **no usable standard**: LOLA is the closest model (server-to-server pull, `previously`), but it is a draft built on OAuth. We take its **shape** (pull by the destination, collections, new ids that remember the old ones, 429) and authenticate with what we already have: **HTTP signatures of the main account**, authorised by the `movedTo` the old account published. This part is **singletrack-only**.
+- Upcoming outings: nothing standard; **singletrack-only** (§6).
+
+## 2. Proving both accounts belong to the same person
+
+The proof must come from **both sides**, each signed in on its own server:
+
+1. **Main account declares the old one** (`alsoKnownAs`): the person, signed in on the new server, types the old address. Alone, this proves nothing and does nothing (Mastodon: aliases are harmless and "not used for anything other than profile moves").
+2. **Old account confirms** (`Move` + `movedTo`): the person, signed in on the old server **with a fresh email code** (singletrack is passwordless: a new sign-in code replaces Mastodon's password prompt), names the main account. The old server fetches the main actor **fresh (no cache)** and refuses unless its `alsoKnownAs` contains the old actor URL.
+
+Each statement is published in an actor document served by the server that owns that account, and every activity is signed by that account's key: a third party can check both with nothing more than HTTP signatures. No shared secret, no OAuth.
+
+**Smoother path (singletrack)**: after step 1, the new server shows a link to `https://old.example/compte/fusion?target=<main actor URL>` (same idea as `joinUrl`, §13 of `docs/federation.md`). The old server only uses `target` to pre-fill; it still checks the alias itself.
+
+## 3. Friends: sending and receiving `Move`
+
+### 3.1 Old server (sender)
+
+- Sets `user.moved_to` (actor URL) and `user.moved_at`; the actor is served with `successor` (`movedTo`).
+- Sends `Move { actor: old, object: old, target: main, to: old's followers }` to the inbox of **every remote actor with a friendship row** (accepted, and pending requests either way). singletrack does not keep a separate Fediverse `followers` list (§10 of `docs/federation.md`): a Mastodon account that follows us is a friendship row, so it is covered. Shared inboxes deduplicate deliveries per server.
+- **Local friends of the old account** (same server) get no `Move`: the old server repoints them itself, i.e. each becomes a **remote** friend of the main account (`friendship.remote_actor_id` = main actor, a `Follow` sent to the main account). If they already are friends of the main account, nothing is created.
+- Cooldown: **30 days** between two moves of the same account (Mastodon's value), and one move at a time.
+
+### 3.2 Any server holding friends of the old account (receiver)
+
+On `Move`, in this order (each failure = ignored + `federation_log` reason `move-invalid`):
+
+1. Signature by the old actor, `actor` = `object`, `target` present and HTTPS, domains not blocked (§11 of `docs/federation.md`), target actor not blocked by the local user.
+2. Fetch the **target** actor fresh: its `alsoKnownAs` contains the old actor. Fetch the **old** actor fresh: its `movedTo` = target (SWICG check, stricter than Mastodon, cheap).
+3. Rate limits: one `Move` per old actor per 30 days (cached as `remote_actor.moved_to` / `moved_at`), and at most 10 `Move` per server per day (a server moving thousands of fake accounts gets throttled).
+4. For each local friendship with the old actor:
+   - an accepted friendship with the **main** actor already exists ⇒ the old row is deleted (**no duplicate**);
+   - otherwise the row is **repointed** to the main actor, kept `accepted`, and a `Follow` is sent to the main account; an `Undo(Follow)` is sent to the old account (SWICG steps 6–7).
+5. Remote invitations (`invitation.remote_actor_id`) and outing copies (`remote_outing`) of the old actor are **not** touched: the outings stay attributed to the old account on purpose (§6).
+
+### 3.3 New server (main account receiving the `Follow`s)
+
+A `Follow` arriving after a move is a normal friend request (§9 of `docs/federation.md`) and would wait for a click. To keep friendships mutual without asking, the new server **auto-accepts** a `Follow` from an actor that was a friend of the old account: the list of those friends comes from the export (§4, `friends` collection) and is stored as "expected follows" for 30 days. Accepted ⇒ `Accept` + `Follow` back, as today.
+
+Remote software that ignores `Move` (or a server that is down for more than the retry window) simply keeps the old friendship: the old actor still exists with `movedTo`, the profile link points to the new account, and the person can add the friend again by hand.
+
+## 4. Export / import of the data
+
+### 4.1 What moves
+
+| Data | Moves? | How it lands on the main account |
+|---|---|---|
+| Own tracks (drawn, imported; every visibility, drafts included) | Yes | New tracks owned by the main account, **same visibility**, new slugs (`/t/<slug>` is a secret link: the old one never redirects across servers) |
+| Copies of synced tracks (OSM, Geotrek…) | No | They are public data, re-synced by each server |
+| Past outings organised by the old account | Yes, as **history** | New `done` outings owned by the main account, frozen route (`trackSnapshot`), title, date, description, participants' **first names only**, the person's own rides, photos and videos. Invitations, `/i/` links, comments and other participants' media **stay on the old server** (see Q2) |
+| Past outings joined as a guest (local or remote) | Yes, as history | The person's own ride, photos, videos and moments, attached to a solo history entry (like an app recording, `POST /api/app/rides` model) |
+| Own ridden tracks (`outing_ride`, `remote_ride`) and key moments | Yes | With their times (`times`) |
+| Own photos and videos | Yes | Files copied, EXIF capture time / position already extracted are kept |
+| Answers to upcoming remote outings (`remote_response`) | Re-sent | The main account sends its own `Join` / `TentativeAccept` (as if it had answered); the old account's answer is withdrawn (`Leave`) only after the organiser accepts |
+| Upcoming outings organised by the old account | **No** | Stay on the old server, main account = remote co-organiser (§6) |
+| Remote friends | Through `Move` (§3) | — |
+| Buddy book (`contact`), emails, invitation tokens, app tokens, sessions, account preferences | No | Buddy book and emails are never federated (§1 of `docs/federation.md`). Preferences are not worth a protocol |
+| Comments | No | Out of federation v1 |
+
+### 4.2 Format and transport (singletrack)
+
+- **Pull by the new server**, LOLA-style: the old account's actor gets an `endpoints.singletrackExport` URL. It answers **only** a request signed by the actor in `movedTo` (same check as `/ap/rides/<id>`, §12 of `docs/federation.md`: `getSignedKeyOwner`), otherwise 404.
+- **Manifest** `GET <export>`: counts and URLs of paginated collections `tracks`, `outings`, `rides`, `media`, `friends`, `responses` (each page ≤ 1 MB, ≤ 100 items, ordered by id, cursor `?after=`). Each item carries its **old id** (stored as `previously`-like provenance on the new side, for idempotence) and a version number of the format (`singletrack:export/1`).
+- **Media files**: `GET <export>/media/<id>` with HTTP `Range` (resumable), photos ≤ the published size, videos the converted MP4 (≤ 150 MB each, §Short videos in `AGENTS.md`). Originals are not kept by singletrack, so nothing better exists.
+- **Open window**: the export answers for **90 days** after the move (enough for a server that is down a few days), then closes. Nothing is deleted when it closes (§7).
+- Rate limits on the old server: 120 requests / minute for one export, 429 + `Retry-After` beyond.
+- **Downloadable archive (fallback)**: the same manifest and files in one ZIP, downloadable by the person from the old server's account page, importable by upload on the new server. Covers an old server that will shut down, and is the account-data download people expect anyway. Recommended as a later ticket, not v1 (Q4).
+
+### 4.3 Import job (new server)
+
+- Table `account_import` (one per merge: source actor, status `pending|running|done|failed`, cursor per collection, counters, last error, heartbeat), run by a background job **outside the request**, one at a time per server (model: `offline_job` + `offline-worker`, or the `globalThis` queue of `enqueueVideo`).
+- **Idempotent**: table `account_import_item(import_id, kind, source_id, local_id)`; an item already imported is skipped, so a crash or a restart resumes where it stopped.
+- **Limits**: same as the normal paths (track ≤ 100,000 points, photo / video limits, 15 videos per outing); oversize items are counted as skipped, never fatal. Disk check before starting: total announced by the manifest + 10 %, else `failed` with `errors.importNoSpace`.
+- **Size** (rough order): tracks and rides a few MB, photos ~300 KB each, videos up to 150 MB each. A heavy account (500 photos, 30 videos) is ~2 GB: hours on a home connection, hence resume and progress.
+- Progress page with counters; email when done.
+
+## 5. Data model (new migrations, nothing changed in existing ones)
+
+| Change | Side | Purpose |
+|---|---|---|
+| `account_alias(user_id, actor_url, created_at)` | new | `alsoKnownAs` of the main account (several allowed, like Mastodon) |
+| `user.moved_to`, `user.moved_at` | old | `movedTo` + cooldown + "moved" state |
+| `remote_actor.moved_to`, `remote_actor.moved_at` | any | received `Move`, cooldown, profile link |
+| `account_export_grant(user_id, target_actor_url, expires_at)` | old | export window (could be derived from `moved_at`; a table allows revoking) |
+| `account_import`, `account_import_item` | new | job, resume, idempotence (§4.3) |
+| `expected_follow(user_id, actor_url, expires_at)` | new | auto-accepted `Follow`s (§3.3) |
+| `outing_coorganizer(outing_id, remote_actor_id, created_at)` | old | remote co-organiser (§6) |
+| NodeInfo `metadata.features`: `singletrack:account-move`, `singletrack:account-export`, `singletrack:co-organizer` | both | mixed versions: the UI refuses a merge if the other server does not announce them (generic check `nodeinfo.ts`) |
+
+No email is stored or sent anywhere in these tables.
+
+## 6. Upcoming outings: remote co-organisation
+
+**What exists**: an outing has exactly **one local owner** (`outing.owner_id`, FK to a local `user`); `createdBy` keeps history; ownership can be handed over to a local participant (`leave.ts`, `transfer`). A remote account can answer (`Join`…), send its ride, be invited. **Nothing lets a remote account edit, cancel or invite**: on the receiving side every `Update(Event)` must come from the `attributedTo` actor.
+
+**What is missing** (singletrack-only):
+
+- `outing_coorganizer` on the old server; set automatically by the move for every upcoming outing owned by the old account (status `planned`, not past).
+- The co-organiser receives the full Event (guest list included: first names and answers, like the organiser's page), addressed to them only.
+- Actions from the co-organiser, as signed activities to the old server: `Update(Event)` **by the co-organiser** (title, description, date, meeting point, seats, visibility; never the track snapshot in v1), `Update(Event)` with `eventStatus: EventCancelled` (cancel), and `Invite(Event)` to a remote friend. The old server checks the signer is a co-organiser of that outing, applies the same rules as `service.ts`, then sends the usual `Update(Event)` to everyone, still attributed to the old actor (so that guests' servers, which check `attributedTo`, accept it).
+- Personal `/i/<token>` links and the group link keep working: they live on the old server, which does not change.
+- UI on the new server: `/sorties/distante/<id>` shows the organiser actions (edit, cancel, invite) when I am co-organiser.
+- Rides, photos and summaries of those outings once done: they stay on the old server; the main account sees them as a remote outing, and its own ride travels as today (§12 of `docs/federation.md`).
+
+Alternative rejected: keeping the old account usable to manage its upcoming outings. Simpler, but the person keeps two live accounts, which is what the epic wants to end.
+
+## 7. The old account after the merge
+
+Recommendation, modelled on Mastodon's "redirect":
+
+- **State `moved`**: actor still served (with `movedTo`) so that signatures of its upcoming outings and pending deliveries keep working; WebFinger still answers.
+- **Web**: profile pages show a "moved to `alice@new.example`" banner with a link; sign-in still works but lands on a reduced page: the merge status, the export window, **Undo the redirect**, and later **Delete the account**.
+- **Writes refused**: no new track, outing, answer or friend request (the API answers `409 errors.accountMoved`). Answers of upcoming outings already given stay.
+- **Undo**: possible as long as the person wants; it removes `movedTo` and the export grant, but **friends already moved stay moved** (as in Mastodon) and imported data stays on the main account.
+- **Deletion**: singletrack has **no account deletion today**. Recommended after the last co-organised outing is past: separate ticket (Q3).
+
+## 8. Security
+
+| Risk | Answer |
+|---|---|
+| Account theft with a fake `alsoKnownAs` (attacker's account lists the victim) | Does nothing alone: a `Move` signed **by the victim's key** is required, and the victim's server only sends it after a fresh email code (§2). |
+| Old server moving its own users to an attacker | Cannot be prevented (a server controls its accounts' keys, standard trust model); the target must also list the old account, so the attacker needs a cooperating target. Receivers check `movedTo` and `alsoKnownAs` fresh. |
+| Spoofed `Move` (third party) | Signature required, `actor` = `object` = signer; domain blocks apply before processing. |
+| `Move` spam / loops (A → B → A) | One move per actor per 30 days, 10 per server per day, cooldown on the sender too; a target that has itself `movedTo` set is refused (no chains). |
+| Export read by someone else | Served only to a signature of the `movedTo` actor, within the window, 404 otherwise; never public, never cached. |
+| Huge or hostile export (new server pulling from a malicious old server) | Bounded reads (`readBounded`), page ≤ 1 MB, defensive parsing (same validators as uploads and `parseRideDocument`), HTTPS same origin as the old actor only (SSRF rule of §12), disk check. |
+| Mistake | Undo the redirect (§7); a 30-day cooldown before moving again. Friends moved and data imported are not rolled back: say so on the confirmation screen. |
+| Privacy of others | Other participants' photos, videos and rides are not copied (§4.1, Q2); first names only. |
+
+## 9. User journey (screens)
+
+1. **Main account**, user menu → "Merge another account": address field (`alice@old.example`). The server resolves it (WebFinger), checks NodeInfo features, shows name + server, then adds the alias. Next screen: "Confirm on old.example" button (link of §2) and a pending status.
+2. **Old server** `/compte/fusion?target=…`: sign-in (or fresh code), summary of what happens (N friends move, N tracks / N past outings / N photos and videos copied, N upcoming outings stay here with `alice@new.example` as co-organiser), irreversible points, "Merge" button.
+3. **Main account**: import progress (counters per kind, resumes alone), then "Done" with links to imported tracks and outings; email at the end.
+4. **Old account**: moved banner + reduced page (§7).
+
+Texts follow the existing UI rules (no explanatory copy beyond what the action needs, FR + EN).
+
+## 10. Open questions, with recommendations
+
+- **Q1. Merge order: alias first or move first?** Alias first (Mastodon, SWICG). Recommendation: keep it, the move is refused until the alias is visible.
+- **Q2. Other participants' media on past outings**: copy them to the new server or not? They were shared with that outing's participants on the old server; copying them moves them to a server they never chose. Recommendation: **not copied in v1**, the imported history entry links to the old outing page while it exists. Maintainer decision.
+- **Q3. Delete the old account**: needs a general account deletion feature (none today). Recommendation: separate ticket, after this epic.
+- **Q4. Downloadable ZIP archive**: recommendation: later ticket, the signed server-to-server pull covers the merge.
+- **Q5. Merge two accounts on the same server**: out of scope (no `Move` needed, a local merge is a different, simpler feature).
+- **Q6. Interoperability**: Mastodon is the reference implementation; a manual check with a real Mastodon (one account following the old account) is part of the test ticket. Misskey / Pixelfed: not claimed.
+
+## 11. Proposed sub-tickets (epic #1887)
+
+| # | Title | Scope | After | Size |
+|---|---|---|---|---|
+| P2 | [Fédération][Comptes] Alias `alsoKnownAs` on the main account | `account_alias` (migration), actor `aliases`, `POST/DELETE /api/profile/aliases` (WebFinger resolution, NodeInfo `singletrack:account-move`), "Merge another account" screen step 1, tests | P1 | M |
+| P3 | [Fédération][Comptes] Send `Move` and "moved" state of the old account | `/compte/fusion` page + fresh email code, fresh alias check, `user.moved_to/at`, actor `successor`, `Move` to every friendship actor, local friends repointed, 30-day cooldown, writes refused (`accountMoved`), banner, undo, tests | P2 | M |
+| P4 | [Fédération][Comptes] Receive `Move`: friends switch without duplicates | inbox listener, fresh `alsoKnownAs` + `movedTo` checks, rate limits, repoint/delete friendships, `Follow` new + `Undo` old, `remote_actor.moved_to`, profile link, `federation_log`, tests (two in-memory servers) | P3 | M |
+| P5 | [Fédération][Comptes] Export endpoint of the moved account | `endpoints.singletrackExport`, manifest + paginated collections (`tracks`, `outings`, `rides`, `media`, `friends`, `responses`), media with `Range`, signed by the `movedTo` actor only, 90-day window, 429, format `singletrack:export/1`, NodeInfo `singletrack:account-export`, tests | P3 | M |
+| P6 | [Fédération][Comptes] Import job: tracks and rides | `account_import` + `account_import_item`, background job with resume and heartbeat, disk check, tracks (same visibility) + ridden tracks + moments, progress page, tests | P5 | M |
+| P7 | [Fédération][Comptes] Import: past outings, photos, videos, answers | past outings as history (first names only), own photos/videos (files via `Range`, video re-queue if needed), guest history, re-sending answers to upcoming remote outings, email at the end, tests | P6 | M |
+| P8 | [Fédération][Comptes] Auto-accept friends of the moved account | `expected_follow` filled from the export `friends` collection, auto `Accept` + `Follow` back, dedupe with existing friends, tests | P4, P5 | S |
+| P9 | [Fédération][Sorties] Remote co-organiser: protocol and server | `outing_coorganizer`, set by the move, Event with guest list to the co-organiser, `Update` / cancel / `Invite` from the co-organiser applied by `service.ts` rules and re-broadcast as the organiser, NodeInfo `singletrack:co-organizer`, tests | P3 | M |
+| P10 | [Fédération][Sorties] Remote co-organiser: UI on `/sorties/distante/<id>` | edit / cancel / invite when I am co-organiser, guest list, FR + EN texts, e2e | P9 | M |
+| P11 | [Fédération][Comptes] Two-instance test, docs and Mastodon check | full merge in `scripts/federation-two-instances.ts` (alias → move → friends → import → co-organiser), `docs/federation.md` section, `AGENTS.md`, manual check with a real Mastodon follower | P4–P10 | S |
+| P12 | [MEP] Release of the account merge | release procedure | P11 | S |
+| — | [Humain] Decisions Q2 (others' media) and Q3 (delete the old account) | maintainer decisions with the recommendations above | — | — |
+
+Independent of this epic but needed for §7: **account deletion** (general feature), to open as its own epic if the maintainer wants it.
