@@ -30,6 +30,8 @@ docker compose -f docker-compose.yml run --rm tools npm run sync:osm        # sy
 ./scripts/get-brouter-segments.sh                 # BRouter segments (≈ 770 MB for France)
 ```
 
+- Conteneurs de dev/test `app-dev` et `e2e-session` (#1963) : arrêtés la plupart du temps, **normal**. Ils rejoignent le réseau par défaut du projet (`singletrack_default`, pas de `network_mode: bridge`, pas de réseau dédié) : rien à configurer dans le compose, vérifier avec `docker inspect`.
+
 All code runs in containers. **`docker-compose.yml` = compose file of the maintainer's dev/production instance (production on the published images, `app-dev`, e2e, `tools`); `compose.yml` = distribution compose file, which wins without `-f`: use `docker compose -f docker-compose.yml …` or `COMPOSE_FILE=docker-compose.yml` in `.env`.** Production (`app`, `brouter`) is **never built locally**: it pulls `ghcr.io/clement83/singletrack:${SINGLETRACK_TAG}` (#1670), see "Releases" below. Images build in about a minute (#1673: no `chown -R`, npm and Next.js build caches, generated output excluded by `.dockerignore`). Health: `GET /api/health`.
 
 **Dev (`app-dev`): page reloading in a loop (#1570)** — "[Fast Refresh] rebuilding" with no code change, chunk 404, endless reload. Observed cause: stale Turbopack state in the `next_cache_dev` volume (`/app/.next` of `app-dev`), not the databases in `data/` (SQLite writes measured: no recompilation; a change in `src/` does hot reload). Fix: `docker compose stop app-dev && docker run --rm -v singletrack_next_cache_dev:/n alpine sh -c 'rm -rf /n/* /n/.[!.]*' && docker compose --profile dev up -d app-dev`. `<body>` has `suppressHydrationWarning` (browser extensions that add classes/attributes to it).
