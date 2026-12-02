@@ -16,6 +16,8 @@ export async function proxy(req: NextRequest) {
   // Federation (#1474): BEFORE the redirect to /login. `FEDERATION=off`: 404, nothing reaches Fedify.
   if (isFederationPath(pathname)) {
     if (!federationEnabled()) return new NextResponse(null, { status: 404 });
+    // Export of a moved account (#1971): Next route handlers, which verify the HTTP signature themselves (never Fedify's router).
+    if (pathname.startsWith('/ap/export/')) return pass();
     return await handleFederation(req);
   }
   if (isPublicPath(pathname) || isPublicRead(pathname, req.method) || getSessionCookie(req)) return pass();

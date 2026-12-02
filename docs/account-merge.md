@@ -105,7 +105,7 @@ Remote software that ignores `Move` (or a server that is down for more than the 
 
 ### 4.2 Format and transport (singletrack)
 
-- **Pull by the new server**, LOLA-style: the old account's actor gets an `endpoints.singletrackExport` URL. It answers **only** a request signed by the actor in `movedTo` (same check as `/ap/rides/<id>`, §12 of `docs/federation.md`: `getSignedKeyOwner`), otherwise 404.
+- **Pull by the new server**, LOLA-style: the old account's actor gets an `endpoints.singletrackExport` URL. It answers **only** a request signed by the actor in `movedTo` (same check as `/ap/rides/<id>`, §12 of `docs/federation.md`: `getSignedKeyOwner`), otherwise 403 (404 if the account is not moved). Implemented by #1971 under `/ap/export/<handle>`: see §13.
 - **Manifest** `GET <export>`: counts and URLs of paginated collections `tracks`, `outings`, `rides`, `media`, `friends`, `responses` (each page ≤ 1 MB, ≤ 100 items, ordered by id, cursor `?after=`). Each item carries its **old id** (stored as `previously`-like provenance on the new side, for idempotence) and a version number of the format (`singletrack:export/1`).
 - **Media files**: `GET <export>/media/<id>` with HTTP `Range` (resumable), photos ≤ the published size, videos the converted MP4 (≤ 150 MB each, §Short videos in `AGENTS.md`). Originals are not kept by singletrack, so nothing better exists.
 - **Open window**: the export answers for **90 days** after the move (enough for a server that is down a few days), then closes. Nothing is deleted when it closes (§7).
@@ -225,6 +225,33 @@ It is attached (`PropertyValue` named `singletrack:dup-id`) to `Follow`/`Accept`
 ## Implementation notes
 
 - **P3 (#1968)**: `src/lib/federation/move.ts` (`startMove` → fresh code by email + fresh `alsoKnownAs` check of the main actor, `confirmMove` → alias checked again, `user.moved_to` / `moved_at`, `Move` to every remote friendship actor through `safeDeliver` (`Outbound` `move`), local friends repointed to the main account without duplicate, `cancelMove`). Routes `/api/profile/move` (GET/POST/PUT/DELETE, `assertUser({ allowMoved: true })`), step 2 on `/compte/fusion` (`AccountMove`), banner `MovedBanner` in the private layout. Actor serves `successor` (`movedTo`). Writes: `src/proxy.ts` flags non-read `/api` requests with `x-st-write`; `assertUser` then throws `AccountMovedError` (403 `accountMoved`) for a moved account. 30-day cooldown from `moved_at`; cancelling does not reset it and does not undo what the move already did (remote servers keep their `Move` effect; local friends stay repointed).
+
+- **P5 (#1971)**: export endpoint, see §13.
+
+## 13. Export endpoint of a moved account (#1971)
+
+Code: `src/lib/federation/export.ts` (rules and data), `src/lib/federation/export-http.ts` (HTTP), routes `src/app/ap/export/[handle]/…`. Tests `tests/account-export.test.ts`. Format `singletrack:export/1`, announced by NodeInfo `metadata.features` `singletrack:account-export`.
+
+**URLs** (on the old server, derived from the old actor `https://old/ap/users/<handle>`; Fedify's `Endpoints` has no room for a custom `singletrackExport` entry, so the URL is a convention):
+
+| URL | Answer |
+|---|---|
+| `GET /ap/export/<handle>` | manifest: `actor`, `movedTo`, `expiresAt`, `pageItems` (100), `pageBytes` (1 MB), and per collection `{ count, bytes, first }` (`bytes` = size of its JSON items; media also `fileBytes` = total of the files) |
+| `GET /ap/export/<handle>/<collection>[?after=<id>]` | page `{ format, type: "singletrack:ExportPage", id, collection, items, next }`: items with an id above `after`, ordered by id, ≤ 100 items and ≈ 1 MB (at least one item), `next` = following page or `null` |
+| `GET /ap/export/<handle>/media/<id>` | the file (`image/jpeg` photo at its published size, `video/mp4` converted video), `Accept-Ranges: bytes`, `Range` ⇒ 206, unsatisfiable ⇒ 416 |
+
+**Access** (checked on every request, `Cache-Control: no-store`): the request must carry an HTTP signature whose key belongs to the actor in the account's `movedTo` (Fedify `getSignedKeyOwner`, request rebuilt on the public origin). Unknown handle, account not moved or move cancelled ⇒ **404**; no signature or any other signer ⇒ **403**; 90 days after `moved_at` ⇒ **410** (no table: the window is derived from `user.moved_at`; cancelling the move clears `moved_to`, so the export closes at once). `FEDERATION=off` ⇒ 404. Rate limits: 120 requests / minute per IP before the signature check and 120 per export after it, then **429** + `Retry-After: 60`. The proxy hands `/ap/export/*` to these Next routes (never to Fedify, never to `/login`).
+
+**Collections** (each item carries its old `id` and a `kind`; the importer keeps it for idempotence):
+
+- `tracks` (`track`): my own tracks (drawn, imported, edited copies), every visibility and drafts; never copies of synced sources (OSM, Geotrek, Utagawa, DATAtourisme). Geometry, stats, visibility, status, difficulty, licence / attribution, dates.
+- `outings`: past, not cancelled outings of this server that I organised (`role: organizer`) or joined with yes / maybe (`role: guest`): title, description, date, meeting point, level, e-bike, visibility, frozen route (`track` = `trackSnapshot`), `participants` = first name, answer, `organizer`, `me` (never an email nor a link). Plus past remote outings I joined (`kind: remoteOuting`: `eventUrl`, `organizer` actor, cached details).
+- `rides`: my own ridden tracks only (as organiser, or through my invitations), with `times` and key `moments`; my rides on remote outings (`kind: remoteRide`, `eventUrl`). Never another participant's ride.
+- `media`: photos and ready videos of the past local outings above, **every participant's** (maintainer's decision Q2, 2026-12-02: same person, take everything), with `author` (first name), `mine`, size, capture time, position, `durationMs`, `contentType`, `size`, `url`. Pending / failed videos are left out. Media of remote outings are not here (they live on the organiser's server).
+- `friends`: accepted friendships as actor URLs (`actor`, `name`): a local friend as `https://old/ap/users/<handle>` (no handle ⇒ skipped), a remote one as its actor. Used by P8 (expected `Follow`s).
+- `responses`: my answers (yes / maybe / no) to **upcoming** remote outings: `eventUrl`, `answer`, `state`, `startsAt`, to be sent again by the main account.
+
+Not exported: emails, buddy book, invitation tokens and links, comments, preferences, sessions, app tokens.
 
 ## 12. Account deletion (#1967)
 

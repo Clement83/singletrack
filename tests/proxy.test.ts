@@ -46,6 +46,12 @@ describe('proxy (#1482)', () => {
       expect(res.status).toBe(404);
       vi.unstubAllEnvs();
     });
+    it('FEDERATION=on, export of a moved account (#1971): handed to the Next route (its own signature check), never to Fedify nor /login', async () => {
+      vi.stubEnv('FEDERATION', 'on');
+      const res = await proxy(new NextRequest('http://localhost/ap/export/alice/media/x', { headers: { accept: 'application/activity+json' } }));
+      expect(res.headers.get('x-middleware-next')).toBe('1');
+      vi.unstubAllEnvs();
+    });
     it('FEDERATION=on, boîte d’entrée (#1477) : activité trop grosse 413, serveur bloqué 403, non signée refusée par Fedify et journalisée', async () => {
       vi.stubEnv('FEDERATION', 'on');
       vi.stubEnv('DATABASE_URL', ':memory:');
