@@ -50,6 +50,7 @@
     "label": "Charte"
   },
   "userMenu": {
+    "options": "Options",
     "admin": "Administration",
     "appDevices": {
       "title": "App Android",
@@ -653,6 +654,7 @@
     "outingCancelled": {"intro":"{who} a supprimé une sortie à laquelle tu participais\u00a0:","button":"Voir la sortie","subject":"Sortie supprimée\u00a0: {title}","text":"{who} a supprimé une sortie à laquelle tu participais.\n\n{title}\n{date}\n\n{url}"},
     "outingTransferred": {"intro":"{who} te confie l’organisation d’une sortie\u00a0:","button":"Gérer la sortie","subject":"Tu organises maintenant\u00a0: {title}","text":"{who} te confie l’organisation de cette sortie.\n\n{title}\n{date}\n\nLa gérer\u00a0:\n{url}"}
   },
+  "accountOptions": {"title":"Options","back":"Mes sorties"},
   "accountMerge": {"title":"Fusion de comptes","step1":"Étape 1 · Déclarer ton ancien compte","intro":"Ton ancien compte est sur un autre serveur.","address":"Adresse de l’ancien compte","placeholder":"paul@ancien.exemple.fr","send":"Envoie-moi un code","code":"Code reçu par email","confirm":"Confirmer","codeSent":"Code envoyé par email.","added":"Ancien compte déclaré.","removed":"Alias retiré.","remove":"Retirer {address}","none":"Aucun ancien compte déclaré.","list":"Comptes déclarés","disabled":"La fédération est désactivée sur ce serveur.","back":"Mes sorties","step2":"Étape 2 · Déménager ce compte","moveIntro":"À faire sur ton ancien compte. Saisis l’adresse de ton compte principal (il doit déjà déclarer celui-ci comme ancien compte). Tes copains d’autres serveurs te suivent ; ce compte devient ensuite en lecture seule.","moveAddress":"Adresse du compte principal","moveSend":"Envoie-moi un code","moveConfirm":"Déménager ce compte","moveCodeSent":"Code envoyé par email.","moved":"Compte déménagé.","movedTo":"Ce compte a déménagé vers {address}.","cancelMove":"Annuler le déménagement","moveCancelled":"Déménagement annulé.","cooldown":"Un autre déménagement sera possible à partir du {date}.","banner":"Ce compte a déménagé vers {address}. Il est en lecture seule.","bannerAction":"Gérer"},
   "remoteOutings": {
     "title": "Sorties d’autres serveurs",
@@ -1145,6 +1147,7 @@
     }
   },
   "pages": {
+    "options": "Options · Singletrack",
     "merge": "Fusion de comptes · Singletrack",
     "newTrack": "Nouvelle trace · Singletrack",
     "editor": "Éditeur · Singletrack",

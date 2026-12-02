@@ -50,6 +50,7 @@
     "label": "Style"
   },
   "userMenu": {
+    "options": "Options",
     "admin": "Administration",
     "appDevices": {
       "title": "Android app",
@@ -653,6 +654,7 @@
     "outingCancelled": {"intro":"{who} deleted a ride you were part of:","button":"See the ride","subject":"Ride deleted: {title}","text":"{who} deleted a ride you were part of.\n\n{title}\n{date}\n\n{url}"},
     "outingTransferred": {"intro":"{who} is handing you the organization of a ride:","button":"Manage the ride","subject":"You now organize: {title}","text":"{who} is handing you the organization of this ride.\n\n{title}\n{date}\n\nManage it:\n{url}"}
   },
+  "accountOptions": {"title":"Options","back":"My rides"},
   "accountMerge": {"title":"Merge accounts","step1":"Step 1 · Declare your old account","intro":"Your old account is on another server.","address":"Old account address","placeholder":"paul@old.example.org","send":"Send me a code","code":"Code received by email","confirm":"Confirm","codeSent":"Code sent to your email.","added":"Old account declared.","removed":"Alias removed.","remove":"Remove {address}","none":"No old account declared yet.","list":"Declared accounts","disabled":"Federation is turned off on this server.","back":"My rides","step2":"Step 2 · Move this account","moveIntro":"Do this on your old account. Type the address of your main account (it must already list this account as its old account). Your friends on other servers follow you; this account then becomes read-only.","moveAddress":"Main account address","moveSend":"Send me a code","moveConfirm":"Move this account","moveCodeSent":"Code sent to your email.","moved":"Account moved.","movedTo":"This account has moved to {address}.","cancelMove":"Cancel the move","moveCancelled":"Move cancelled.","cooldown":"Another move is possible from {date}.","banner":"This account has moved to {address}. It is read-only.","bannerAction":"Manage"},
   "remoteOutings": {
     "title": "Rides from other servers",
@@ -1145,6 +1147,7 @@
     }
   },
   "pages": {
+    "options": "Options · Singletrack",
     "merge": "Merge accounts · Singletrack",
     "newTrack": "New route · Singletrack",
     "editor": "Editor · Singletrack",

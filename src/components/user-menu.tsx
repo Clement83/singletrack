@@ -4,26 +4,16 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { Code, LogOut, Shield, Pencil, UserRound, X } from 'lucide-react';
-import { toast } from 'sonner';
+import { LogOut, Settings, UserRound, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DESKTOP, useMediaQuery } from '@/lib/use-media-query';
 import { authClient } from '@/lib/auth-client';
 import { Button } from '@/components/ui/button';
 import { ActionSheet } from '@/components/ui/action-sheet';
-import { Field, Input } from '@/components/ui/field';
-import { ThemeSwitcher } from '@/components/theme-switcher';
-import { CharteSwitcher } from '@/components/charte-switcher';
-import { CHARTES } from '@/lib/design/themes';
-import { LocaleSwitcher } from '@/components/locale-switcher';
-import { DefaultOutingVisibility } from '@/components/default-outing-visibility';
-import type { OutingVisibilityValue } from '@/components/outing-visibility-switcher';
 import { FederatedAddress } from '@/components/federated-address';
 import { AppDevices } from '@/components/app-devices';
-import { DefaultTrackVisibility, type TrackVisibilityValue } from '@/components/tracks/track-visibility';
-import { VisibilitySwitcher } from '@/components/visibility-switcher';
 
-type User = { id: string; name: string; email: string; profileVisibility: 'private' | 'public'; outingVisibility: OutingVisibilityValue; drawnTrackVisibility: TrackVisibilityValue; importedTrackVisibility: TrackVisibilityValue; charte: string; fed?: { handle: string; address: string; canChange: boolean } | null };
+type User = { id: string; name: string; email: string; fed?: { handle: string; address: string; canChange: boolean } | null };
 
 /** Initial of the first name (avatar). */
 export function initialOf(name: string): string {
@@ -42,94 +32,29 @@ function Avatar({ name, className }: { name: string; className?: string }) {
   );
 }
 
-/** Menu content: identity, theme, language, first name, sign-out. Shared by the mobile drawer and the desktop panel. */
-function MenuBody({ user, onDone, sourceUrl, version, isAdmin }: { user: User; onDone: () => void; sourceUrl: string; version: string; isAdmin: boolean }) {
+/** Menu content (#1992): the essentials only; settings live on /compte. Shared by the mobile drawer and the desktop panel. */
+function MenuBody({ user, onDone, version }: { user: User; onDone: () => void; version: string }) {
   const t = useTranslations('userMenu');
-  const tTheme = useTranslations('theme');
-  const tCharte = useTranslations('charte');
   const tProfile = useTranslations('userProfile');
-  const tOutingVis = useTranslations('outingVisibility');
-  const tTrackVis = useTranslations('trackVisibility');
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
-
-  async function saveName(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const name = String(new FormData(e.currentTarget).get('name')).trim();
-    if (!name) return;
-    setPending(true);
-    setError(undefined);
-    const { error } = await authClient.updateUser({ name });
-    setPending(false);
-    if (error) return setError(t('error'));
-    setEditing(false);
-    toast.success(t('nameSaved'));
-    router.refresh();
-  }
-
   return (
     <div className="flex flex-col gap-block">
-      <section className="flex flex-col gap-2">
-        <h3 className="text-label uppercase text-muted-foreground">{tTheme('label')}</h3>
-        <ThemeSwitcher />
-      </section>
-      {CHARTES.length > 1 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="text-label uppercase text-muted-foreground">{tCharte('label')}</h3>
-          <CharteSwitcher account={user.charte} />
-        </section>
-      )}
-      <section className="flex flex-col gap-2">
-        <h3 className="text-label uppercase text-muted-foreground">{t('language')}</h3>
-        <LocaleSwitcher />
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-label uppercase text-muted-foreground">{tProfile('visibility')}</h3>
-        <VisibilitySwitcher initial={user.profileVisibility} />
+      <div className="flex flex-col gap-1">
         <Button asChild variant="ghost" className="w-full justify-start">
           <Link href={`/u/${user.id}`} onClick={onDone}>
             <UserRound aria-hidden />
             {tProfile('myProfile')}
           </Link>
         </Button>
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-label uppercase text-muted-foreground">{tOutingVis('menuTitle')}</h3>
-        <DefaultOutingVisibility initial={user.outingVisibility} />
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-label uppercase text-muted-foreground">{tTrackVis('menuTitle')}</h3>
-        <DefaultTrackVisibility origin="drawn" initial={user.drawnTrackVisibility} />
-        <DefaultTrackVisibility origin="imported" initial={user.importedTrackVisibility} />
-      </section>
+        <Button asChild variant="ghost" className="w-full justify-start">
+          <Link href="/compte" onClick={onDone}>
+            <Settings aria-hidden />
+            {t('options')}
+          </Link>
+        </Button>
+      </div>
       {user.fed && <FederatedAddress {...user.fed} />}
       <AppDevices />
-      <section>
-        {editing ? (
-          <form onSubmit={saveName} className="flex flex-col gap-3">
-            <Field label={t('nameLabel')} error={error}>
-              {(c) => (
-                <Input {...c} name="name" defaultValue={user.name} autoComplete="given-name" autoCapitalize="words" maxLength={60} required />
-              )}
-            </Field>
-            <div className="flex gap-2">
-              <Button type="submit" disabled={pending} className="flex-1">
-                {pending ? t('saving') : t('save')}
-              </Button>
-              <Button variant="ghost" onClick={() => { setEditing(false); setError(undefined); }}>
-                {t('cancel')}
-              </Button>
-            </div>
-          </form>
-        ) : (
-          <Button variant="ghost" className="w-full justify-start" onClick={() => setEditing(true)}>
-            <Pencil aria-hidden />
-            {t('editName')}
-          </Button>
-        )}
-      </section>
       <Button
         variant="outline"
         className="w-full"
@@ -143,20 +68,6 @@ function MenuBody({ user, onDone, sourceUrl, version, isAdmin }: { user: User; o
         <LogOut aria-hidden />
         {t('signOut')}
       </Button>
-      {isAdmin && (
-        <Button asChild variant="ghost" className="w-full justify-start">
-          <Link href="/admin" onClick={onDone}>
-            <Shield aria-hidden />
-            {t('admin')}
-          </Link>
-        </Button>
-      )}
-      <Button asChild variant="ghost" className="w-full justify-start">
-        <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
-          <Code aria-hidden />
-          {t('sourceCode')}
-        </a>
-      </Button>
       <p className="text-center text-xs text-muted-foreground">{t('version', { version })}</p>
     </div>
   );
@@ -168,7 +79,7 @@ function Identity({ user }: { user: User }) {
       <Avatar name={user.name} className="size-12" />
       <div className="min-w-0">
         <p className="truncate text-heading">{user.name}</p>
-        <p className="truncate text-small text-muted-foreground">{user.email}</p>
+        <p className="truncate text-small text-muted-foreground">{user.fed?.address ?? user.email}</p>
       </div>
     </div>
   );
@@ -182,7 +93,7 @@ function Identity({ user }: { user: User }) {
 // Full-screen screens focused on a single task: no avatar on top (track editor, #1392).
 const HIDDEN_ON = ['/new'];
 
-export function UserMenu({ user, className, sourceUrl, version, isAdmin = false }: { user: User; className?: string; sourceUrl: string; version: string; isAdmin?: boolean }) {
+export function UserMenu({ user, className, version }: { user: User; className?: string; version: string }) {
   const t = useTranslations('userMenu');
   const pathname = usePathname();
   const desktop = useMediaQuery(DESKTOP);
@@ -248,7 +159,7 @@ export function UserMenu({ user, className, sourceUrl, version, isAdmin = false 
                 <X />
               </Button>
             </div>
-            <MenuBody user={user} sourceUrl={sourceUrl} version={version} isAdmin={isAdmin} onDone={() => setOpen(false)} />
+            <MenuBody user={user} version={version} onDone={() => setOpen(false)} />
           </div>
         )}
       </>
@@ -256,7 +167,7 @@ export function UserMenu({ user, className, sourceUrl, version, isAdmin = false 
 
   return (
     <ActionSheet open={open} onOpenChange={setOpen} title={t('title')} trigger={trigger} header={<Identity user={user} />}>
-      <MenuBody user={user} sourceUrl={sourceUrl} version={version} isAdmin={isAdmin} onDone={() => setOpen(false)} />
+      <MenuBody user={user} version={version} onDone={() => setOpen(false)} />
     </ActionSheet>
   );
 }
