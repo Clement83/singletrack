@@ -220,6 +220,8 @@ Each account has `user.dup_id` = scrypt (N=2^15, r=8, p=1, 32 bytes, fixed salt 
 
 It is attached (`PropertyValue` named `singletrack:dup-id`) to `Follow`/`Accept` and `Join`/`TentativeAccept`/`Leave` **only if the recipient's NodeInfo announces `singletrack:dup-id`** (never Mastodon & co); the email never leaves the server. On receipt it is stored (`remote_actor_dup_id`) and compared with local accounts; a hit creates an `account_duplicate` row (`new` | `refused` | `linked`), also created when a local id is computed after the remote one. A match is only a proposal; nothing is automatic (banner/email = P12, account screen = P13).
 
+**Screens (#1969)**: `/compte` Options shows a "Duplicate accounts" section (`AccountDuplicates`, one line per server: `handle@domain`, detection date, state; "Link accounts" → `/compte/fusion`, "It's not me" ⇒ `refused`, greyed but kept, undoable; `PUT /api/profile/duplicates`, own rows only, `linked` never changes). Admin `/admin/doublons` (`ADMIN_EMAILS`, 404 otherwise): accounts with a match, servers, read only. Code `src/lib/federation/duplicates.ts`, test `tests/duplicates-view.test.ts`.
+
 **Privacy limit**: the id is deterministic, so an admin of another singletrack server who suspects a precise address can hash it and compare. The slow hash only makes mass guessing costly; this was accepted.
 
 ## Implementation notes

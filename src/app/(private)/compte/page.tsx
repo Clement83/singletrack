@@ -10,6 +10,7 @@ import { requireUser } from '@/lib/current-user';
 import { getDefaultOutingVisibility, getDefaultTrackVisibility, getCharte } from '@/lib/user-profile';
 import { config } from '@/lib/config';
 import { isAdmin } from '@/lib/admin';
+import { duplicatesOf } from '@/lib/federation/duplicates';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,6 +36,7 @@ export default async function Page() {
           importedTrackVisibility={getDefaultTrackVisibility(db, user.id, 'imported')}
           isAdmin={isAdmin(user)}
           sourceUrl={config.sourceUrl}
+          duplicates={duplicatesOf(db, user.id)}
         />
       </main>
       <AppNav />

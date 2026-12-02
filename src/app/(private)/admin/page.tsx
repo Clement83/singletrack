@@ -22,6 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const SECTIONS = [
   { href: '/admin/federation', label: 'federation', hint: 'federationHint' },
   { href: '/admin/offline', label: 'offlineTitle', hint: 'offlineHint' },
+  { href: '/admin/doublons', label: 'duplicatesTitle', hint: 'duplicatesHint' },
 ] as const;
 
 export default async function Page() {

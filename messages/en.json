@@ -655,6 +655,8 @@
     "outingCancelled": {"intro":"{who} deleted a ride you were part of:","button":"See the ride","subject":"Ride deleted: {title}","text":"{who} deleted a ride you were part of.\n\n{title}\n{date}\n\n{url}"},
     "outingTransferred": {"intro":"{who} is handing you the organization of a ride:","button":"Manage the ride","subject":"You now organize: {title}","text":"{who} is handing you the organization of this ride.\n\n{title}\n{date}\n\nManage it:\n{url}"}
   },
+  "accountDuplicates": {"title": "Duplicate accounts", "summary": "Possible duplicate account detected on: {servers}.", "detected": "Detected {date}", "state": {"new": "To check", "refused": "Not me", "linked": "Linked"}, "link": "Link accounts", "notMe": "It’s not me", "undo": "Undo"},
+  "adminDuplicates": {"metaTitle": "Duplicate accounts · Singletrack", "title": "Duplicate accounts", "back": "Back", "none": "No duplicate detected.", "badge": "Duplicate detected", "servers": "Servers: {servers}", "state": {"new": "To check", "refused": "Refused", "linked": "Linked"}},
   "accountDelete": {"title":"Delete my account","open":"Delete my account","what":"Your non-public tracks, ridden tracks, photos, videos, friends and devices are erased for good. Upcoming rides you organise are cancelled. Past rides shared with others stay, without you.","sendCode":"Email me a code","codeSent":"Code sent to your email.","code":"Code received by email","confirm":"Delete my account for good","cancel":"Cancel"},
   "accountOptions": {"title":"Options","back":"My rides"},
   "accountMerge": {"title":"Merge accounts","step1":"Step 1 · Declare your old account","intro":"Your old account is on another server.","address":"Old account address","placeholder":"paul@old.example.org","send":"Send me a code","code":"Code received by email","confirm":"Confirm","codeSent":"Code sent to your email.","added":"Old account declared.","removed":"Alias removed.","remove":"Remove {address}","none":"No old account declared yet.","list":"Declared accounts","disabled":"Federation is turned off on this server.","back":"My rides","step2":"Step 2 · Move this account","moveIntro":"Do this on your old account. Type the address of your main account (it must already list this account as its old account). Your friends on other servers follow you; this account then becomes read-only.","moveAddress":"Main account address","moveSend":"Send me a code","moveConfirm":"Move this account","moveCodeSent":"Code sent to your email.","moved":"Account moved.","movedTo":"This account has moved to {address}.","cancelMove":"Cancel the move","moveCancelled":"Move cancelled.","cooldown":"Another move is possible from {date}.","banner":"This account has moved to {address}. It is read-only.","bannerAction":"Manage"},
@@ -699,6 +701,8 @@
     "instance": "Instance",
     "version": "Version",
     "accounts": "Accounts",
+    "duplicatesTitle": "Duplicate accounts",
+    "duplicatesHint": "Probable accounts of the same person on other servers",
     "offlineTitle": "Offline",
     "offlineHint": "Regions served to the companion app (map and BRouter segments)",
     "offline": {

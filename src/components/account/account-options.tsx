@@ -11,16 +11,19 @@ import { LocaleSwitcher } from '@/components/locale-switcher';
 import { DefaultOutingVisibility } from '@/components/default-outing-visibility';
 import type { OutingVisibilityValue } from '@/components/outing-visibility-switcher';
 import { AccountDelete } from '@/components/account/account-delete';
+import { AccountDuplicates } from '@/components/account/account-duplicates';
+import type { DuplicateRow } from '@/lib/federation/duplicates';
 import { DefaultTrackVisibility, type TrackVisibilityValue } from '@/components/tracks/track-visibility';
 
 /** Settings moved out of the user menu (#1992): appearance, language, default visibilities, admin and source links. */
-export function AccountOptions({ charte, outingVisibility, drawnTrackVisibility, importedTrackVisibility, isAdmin, sourceUrl }: {
+export function AccountOptions({ charte, outingVisibility, drawnTrackVisibility, importedTrackVisibility, isAdmin, sourceUrl, duplicates }: {
   charte: string;
   outingVisibility: OutingVisibilityValue;
   drawnTrackVisibility: TrackVisibilityValue;
   importedTrackVisibility: TrackVisibilityValue;
   isAdmin: boolean;
   sourceUrl: string;
+  duplicates: DuplicateRow[];
 }) {
   const t = useTranslations('userMenu');
   const tTheme = useTranslations('theme');
@@ -52,8 +55,8 @@ export function AccountOptions({ charte, outingVisibility, drawnTrackVisibility,
         <DefaultTrackVisibility origin="drawn" initial={drawnTrackVisibility} />
         <DefaultTrackVisibility origin="imported" initial={importedTrackVisibility} />
       </section>
+      <AccountDuplicates initial={duplicates} />
       <AccountDelete />
-      {/* Room for future sections (duplicate accounts, #1969). */}
       {isAdmin && (
         <Button asChild variant="ghost" className="w-full justify-start">
           <Link href="/admin"><Shield aria-hidden />{t('admin')}</Link>
