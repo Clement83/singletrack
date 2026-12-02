@@ -288,6 +288,13 @@
       "when": 1796207534356,
       "tag": "0040_nervous_paibok",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1796212935265,
+      "tag": "0041_empty_wasp",
+      "breakpoints": true
     }
   ]
 }

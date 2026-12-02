@@ -19,6 +19,7 @@ import type { TrackSnapshot } from '@/lib/outings/snapshot';
 import { federationEnabled, publicOrigin } from './config';
 import { getFederation } from './index';
 import { getHandle, userIdByHandle } from './handle';
+import { dupIdAttachmentsForHandle } from './dup-id';
 import { getRemoteActor } from './remote-actors';
 import { cacheHasRoom, isActorBlocked, isDomainBlocked, logRefusal, pruneRemoteOutings } from './moderation';
 import { consumeClaim, readClaim } from './claims';
@@ -516,7 +517,7 @@ export const deliverOutingWithFedify: OutingDeliver = async (handle, to, msg) =>
     activity = new Flag({ id: aid('flag'), actor: me, objects: [target, new URL(msg.objectUrl)], content: msg.reason, tos: [target] });
   } else if (msg.t === 'join') {
     const C = msg.answer === 'yes' ? Join : msg.answer === 'maybe' ? TentativeAccept : Leave;
-    activity = new C({ id: new URL(joinUrl(msg.joinId)), actor: me, object: new URL(msg.objectUrl), instruments: msg.claimUrl ? [new URL(msg.claimUrl)] : [], tos: [target] });
+    activity = new C({ id: new URL(joinUrl(msg.joinId)), actor: me, object: new URL(msg.objectUrl), instruments: msg.claimUrl ? [new URL(msg.claimUrl)] : [], tos: [target], attachments: await dupIdAttachmentsForHandle(handle, to.actorUrl) });
   } else {
     const C = msg.accepted ? Accept : Reject;
     activity = new C({

@@ -8,6 +8,8 @@ export async function register() {
     const { db } = getDb();
     // Federation (#1474): handles of existing accounts, and instance key required if federation is on.
     (await import('./lib/federation/handle')).backfillHandles(db);
+    // Duplicate-detection ids of existing accounts (#1966): in the background, slow hash.
+    void (await import('./lib/federation/dup-id')).backfillDupIds(db);
     const fed = await import('./lib/federation/config');
     if (fed.federationEnabled()) (await import('./lib/federation/crypto')).federationKey();
     else if (fed.federationImplicitlyOff()) console.warn('[federation] FEDERATION_KEY_ENC absente : fédération éteinte (openssl rand -base64 32, ou ./scripts/init-env.sh)');

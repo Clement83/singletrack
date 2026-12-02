@@ -16,6 +16,7 @@ import { upsertRemoteActor } from './remote-actors';
 import { isDomainBlocked, LIMITS, logRefusal, pruneRemoteOutings } from './moderation';
 import { onAccept, onFollow, onReject, onUndoFollow } from './friends';
 import { buildEvent, eventForReader, onDeleteEvent, onEvent, onJoinResult, onRemoteResponse, parseEvent } from './outings';
+import { DUP_ID_FEATURE, onRemoteDupId, readDupId } from './dup-id';
 import { JOIN_LINK_FEATURE, pruneClaims } from './claims';
 import { isRideDocument, onRemoteRide, onRemoteRideDelete, parseRideDocument, rideDocumentFor, RIDES_FEATURE } from './rides';
 
@@ -127,6 +128,9 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
         sharedInboxUrl: actor.endpoints?.sharedInbox?.href ?? null,
         publicKeyPem: key?.publicKey ? await publicKeyPem(key.publicKey) : null,
       });
+      // Duplicate-detection id (#1966), only if the sender attached one.
+      const dup = await readDupId(activity.getAttachments(ctx)).catch(() => null);
+      if (dup) onRemoteDupId(db, actor.id.href, dup);
       return actor.id.href;
     } catch (e) {
       console.warn('[federation] acteur distant illisible', e instanceof Error ? e.message : e);
@@ -217,7 +221,7 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
     usage: { users: { total: db.select({ n: count() }).from(user).where(isNotNull(user.handle)).get()?.n ?? 0 }, localPosts: 0, localComments: 0 },
     // Features other singletrack servers check before sending something new (#1775: ridden tracks of remote participants;
     // #1822: joining an outing from a personal / group link with a claim).
-    metadata: { features: [RIDES_FEATURE, JOIN_LINK_FEATURE] },
+    metadata: { features: [RIDES_FEATURE, JOIN_LINK_FEATURE, DUP_ID_FEATURE] },
   }));
 
   pruneRemoteOutings(db); // expired copies (#1477)

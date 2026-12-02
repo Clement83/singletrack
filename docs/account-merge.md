@@ -213,3 +213,11 @@ Independent of this epic but needed for §7: **account deletion** (general featu
 ## 9. Implementation log
 
 - **P2 (#1965) — alias on the main account.** `account_alias` (published as `alsoKnownAs` by the actor dispatcher) and `account_alias_challenge` (migration `0040`). `src/lib/federation/alias.ts`: `startAlias` (address / actor URL via `parseFriendInput`, own server, `privateHost`, blocked domains, WebFinger resolution, max 5 aliases, 30 s between codes) emails a fresh 6-digit code (hash only, 10 min, 3 attempts); `confirmAlias` records the alias; `removeAlias` needs only the session. API `GET|POST|PUT /api/profile/aliases`, `DELETE /api/profile/aliases/<id>`. Screen `/compte/fusion` (step 1, `AccountMerge`). Tests `tests/account-alias.test.ts`, `tests/federation-fedify.test.ts`.
+
+### Duplicate id (#1966, step P11)
+
+Each account has `user.dup_id` = scrypt (N=2^15, r=8, p=1, 32 bytes, fixed salt `singletrack:dup-id:v1`, hex) of the normalised email (lower case, all whitespace removed). The parameters are part of the protocol: every singletrack server computes the same value. It is computed at sign-up and on email change (`databaseHooks`), and for existing accounts by a start-up catch-up (`backfillDupIds`, background). `user.dup_id_email` remembers the normalised email it came from.
+
+It is attached (`PropertyValue` named `singletrack:dup-id`) to `Follow`/`Accept` and `Join`/`TentativeAccept`/`Leave` **only if the recipient's NodeInfo announces `singletrack:dup-id`** (never Mastodon & co); the email never leaves the server. On receipt it is stored (`remote_actor_dup_id`) and compared with local accounts; a hit creates an `account_duplicate` row (`new` | `refused` | `linked`), also created when a local id is computed after the remote one. A match is only a proposal; nothing is automatic (banner/email = P12, account screen = P13).
+
+**Privacy limit**: the id is deterministic, so an admin of another singletrack server who suspects a precise address can hash it and compare. The slow hash only makes mass guessing costly; this was accepted.

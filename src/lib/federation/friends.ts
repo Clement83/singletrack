@@ -7,6 +7,7 @@ import { remotePairKey, removeFriendship, respondToRequest, type FriendResult } 
 import { federationEnabled, instanceDomain, publicOrigin } from './config';
 import { getFederation } from './index';
 import { getHandle, userIdByHandle } from './handle';
+import { dupIdAttachmentsForHandle } from './dup-id';
 import { getRemoteActor, upsertRemoteActor } from './remote-actors';
 import { allowFriendRequest, isActorBlocked, isDomainBlocked, logRefusal } from './moderation';
 
@@ -113,6 +114,7 @@ export const deliverWithFedify: Deliver = async (handle, to, msg) => {
     const C = msg.t === 'accept' ? Accept : Reject;
     activity = new C({ id: new URL(`${publicOrigin()}/ap/${msg.t}/${randomUUID()}`), actor: me, object: follow });
   }
+  if (msg.t === 'follow' || msg.t === 'accept') activity = activity.clone({ attachments: await dupIdAttachmentsForHandle(handle, to.actorUrl) });
   await ctx.sendActivity({ identifier: handle }, recipient, activity);
 };
 

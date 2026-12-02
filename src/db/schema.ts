@@ -32,6 +32,9 @@ export const user = sqliteTable('user', {
   handle: text('handle'),
   /** Date of the single change of the handle; NULL = never changed. */
   handleChangedAt: integer('handle_changed_at', { mode: 'timestamp' }),
+  /** Duplicate-detection id (#1966): slow hash of the normalised email, shared with singletrack servers only; `dupIdEmail` = the normalised email it was computed from (change detection). */
+  dupId: text('dup_id'),
+  dupIdEmail: text('dup_id_email'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
 }, (t) => [uniqueIndex('user_handle_unique').on(t.handle)]);
@@ -753,3 +756,23 @@ export const accountAliasChallenge = sqliteTable('account_alias_challenge', {
   expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
 });
+
+/** Probable same person on another server (#1966): a proposal only, proves nothing. `state`: new | refused | linked. */
+export const accountDuplicate = sqliteTable(
+  'account_duplicate',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    remoteActorId: text('remote_actor_id').notNull().references(() => remoteActor.id, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(),
+    state: text('state').notNull().default('new'),
+    detectedAt: integer('detected_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex('account_duplicate_user_actor_idx').on(t.userId, t.remoteActorId)],
+);
+
+/** Duplicate-detection id announced by a remote account's singletrack server (#1966); never an email. */
+export const remoteActorDupId = sqliteTable('remote_actor_dup_id', {
+  remoteActorId: text('remote_actor_id').primaryKey().references(() => remoteActor.id, { onDelete: 'cascade' }),
+  dupId: text('dup_id').notNull(),
+}, (t) => [index('remote_actor_dup_id_idx').on(t.dupId)]);

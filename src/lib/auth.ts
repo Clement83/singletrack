@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { nextCookies } from 'better-auth/next-js';
+import { ensureDupId } from '@/lib/federation/dup-id';
 import { emailOTP } from 'better-auth/plugins';
 import { getDb, type Db } from '@/db';
 import * as schema from '@/db/schema';
@@ -54,8 +55,8 @@ export function createAuth(db: Db = getDb().db, opts: { disableSignUp?: boolean;
     // Federated handle (#1474): generated as soon as the account has a first name (CLI creation, or entered on /bienvenue), never from the email.
     databaseHooks: {
       user: {
-        create: { after: async (u) => void ensureHandle(db, u.id) },
-        update: { after: async (u) => void (u && ensureHandle(db, u.id)) },
+        create: { after: async (u) => { ensureHandle(db, u.id); void ensureDupId(db, u.id).catch(() => {}); } },
+        update: { after: async (u) => { if (u) { ensureHandle(db, u.id); void ensureDupId(db, u.id).catch(() => {}); } } },
       },
     },
     advanced: { useSecureCookies: process.env.AUTH_SECURE_COOKIES === 'true' },

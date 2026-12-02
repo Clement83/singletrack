@@ -219,3 +219,7 @@ Code (organiser's server, P1): `src/lib/federation/claims.ts` (claims, `JOIN_LIN
 ## 14. Merging two accounts from different servers (study #1888, epic #1887)
 
 Study only, nothing built yet: `alsoKnownAs` + `Move` for friends (Mastodon-compatible), a singletrack export pulled by the main account's server for tracks, past outings, rides and media, and a remote co-organiser for the old account's upcoming outings. Protocol, data model, security and proposed sub-tickets: [`docs/account-merge.md`](account-merge.md).
+
+## 15. Duplicate-account id (#1966)
+
+NodeInfo feature `singletrack:dup-id`. Accounts carry a slow hash of their normalised email (same value on every singletrack server), attached as a `PropertyValue` to follows/accepts and outing answers, sent only to servers announcing the feature. Received ids are stored and matched against local accounts (`account_duplicate`). Details and the privacy limit: [`account-merge.md`](account-merge.md) ("Duplicate id").
