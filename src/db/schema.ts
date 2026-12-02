@@ -774,6 +774,21 @@ export const accountMoveChallenge = sqliteTable('account_move_challenge', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
 });
 
+/** Pending account deletion awaiting its fresh email code (#1967, one per account; hash only, 10 min, 3 attempts). */
+export const accountDeleteChallenge = sqliteTable('account_delete_challenge', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+});
+
+/** Tombstone of a deleted account (#1967): the handle is never reused and its actor URL answers 410. No other data is kept. */
+export const deletedAccount = sqliteTable('deleted_account', {
+  handle: text('handle').primaryKey(),
+  deletedAt: integer('deleted_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+});
+
 /** Probable same person on another server (#1966): a proposal only, proves nothing. `state`: new | refused | linked. */
 export const accountDuplicate = sqliteTable(
   'account_duplicate',

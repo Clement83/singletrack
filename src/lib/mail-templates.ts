@@ -108,7 +108,10 @@ export const aliasCodeMail = (to: string, d: { code: string; address: string; mi
 /** Fresh code to move this account to the main one (#1968). */
 export const moveCodeMail = (to: string, d: { code: string; address: string; minutes: number }, locale?: string | null) => codeMail('moveCode', to, d, locale);
 
-function codeMail(k: 'aliasCode' | 'moveCode', to: string, d: { code: string; address: string; minutes: number }, locale?: string | null): MailMessage {
+/** Fresh code to delete this account (#1967). */
+export const deleteCodeMail = (to: string, d: { code: string; minutes: number }, locale?: string | null) => codeMail('deleteCode', to, { ...d, address: '' }, locale);
+
+function codeMail(k: 'aliasCode' | 'moveCode' | 'deleteCode', to: string, d: { code: string; address: string; minutes: number }, locale?: string | null): MailMessage {
   const lang = isLocale(locale) ? locale : DEFAULT_LOCALE;
   const t = translatorFor(lang) as unknown as (key: string, values?: Record<string, string | number>) => string;
   const html = `<!doctype html><html lang="${lang}"><body style="margin:0;background:${c('background')};font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:${c('foreground')}">

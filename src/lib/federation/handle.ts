@@ -1,6 +1,6 @@
 import { and, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { friendship, handleHistory, user } from '@/db/schema';
+import { deletedAccount, friendship, handleHistory, user } from '@/db/schema';
 
 /**
  * Federated identifier (`handle`, #1474, rule of docs/federation.md §2): `[a-z0-9_]{3,30}`, lower case, unique.
@@ -27,6 +27,7 @@ function taken(db: Db, handle: string, selfId?: string): boolean {
   if (isReservedHandle(handle)) return true;
   const u = db.select({ id: user.id }).from(user).where(selfId ? and(eq(user.handle, handle), ne(user.id, selfId)) : eq(user.handle, handle)).get();
   if (u) return true;
+  if (db.select({ h: deletedAccount.handle }).from(deletedAccount).where(eq(deletedAccount.handle, handle)).get()) return true; // #1967: never reused
   const h = db.select({ userId: handleHistory.userId }).from(handleHistory).where(eq(handleHistory.handle, handle)).get();
   return !!h && h.userId !== selfId;
 }
@@ -102,3 +103,7 @@ export function getHandle(db: Db, userId: string): { handle: string | null; canC
 export function userIdByHandle(db: Db, handle: string): string | null {
   return db.select({ id: user.id }).from(user).where(and(isNotNull(user.handle), eq(user.handle, handle.toLowerCase()))).get()?.id ?? null;
 }
+
+/** Handle of a deleted account (#1967): never reused, its actor URL answers 410. */
+export const isDeletedHandle = (db: Db, handle: string): boolean =>
+  !!db.select({ h: deletedAccount.handle }).from(deletedAccount).where(eq(deletedAccount.handle, handle.toLowerCase())).get();

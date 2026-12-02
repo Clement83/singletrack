@@ -10,6 +10,7 @@ import { CHARTES } from '@/lib/design/themes';
 import { LocaleSwitcher } from '@/components/locale-switcher';
 import { DefaultOutingVisibility } from '@/components/default-outing-visibility';
 import type { OutingVisibilityValue } from '@/components/outing-visibility-switcher';
+import { AccountDelete } from '@/components/account/account-delete';
 import { DefaultTrackVisibility, type TrackVisibilityValue } from '@/components/tracks/track-visibility';
 
 /** Settings moved out of the user menu (#1992): appearance, language, default visibilities, admin and source links. */
@@ -51,6 +52,7 @@ export function AccountOptions({ charte, outingVisibility, drawnTrackVisibility,
         <DefaultTrackVisibility origin="drawn" initial={drawnTrackVisibility} />
         <DefaultTrackVisibility origin="imported" initial={importedTrackVisibility} />
       </section>
+      <AccountDelete />
       {/* Room for future sections (duplicate accounts, #1969). */}
       {isAdmin && (
         <Button asChild variant="ghost" className="w-full justify-start">

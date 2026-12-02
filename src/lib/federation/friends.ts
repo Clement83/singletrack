@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { Accept, Follow, Move, Reject, Undo, type Actor } from '@fedify/vocab';
+import { Accept, Delete, Follow, Move, Reject, Undo, type Actor } from '@fedify/vocab';
 import type { Db } from '@/db';
 import { contact, friendship, remoteActor, user } from '@/db/schema';
 import { remotePairKey, removeFriendship, respondToRequest, type FriendResult } from '@/lib/friends';
@@ -26,7 +26,8 @@ export type Outbound =
   | { t: 'accept'; followId: string }                // Accept of the received Follow (its URL)
   | { t: 'reject'; followId: string }
   | { t: 'undo'; followId: string }                  // Undo of my Follow
-  | { t: 'move'; target: string };                   // Move of my account to `target` (#1968)
+  | { t: 'move'; target: string }
+  | { t: 'delete' };                                 // Delete of my account (#1967)                   // Move of my account to `target` (#1968)
 export type Deliver = (handle: string, to: typeof remoteActor.$inferSelect, msg: Outbound) => Promise<void>;
 
 export const followUrl = (id: string) => `${publicOrigin()}/ap/follows/${id}`;
@@ -111,6 +112,10 @@ export const deliverWithFedify: Deliver = async (handle, to, msg) => {
   if (msg.t === 'move') {
     // Mastodon shape: actor = object = old account, target = main account, addressed to the followers.
     await ctx.sendActivity({ identifier: handle }, recipient, new Move({ id: new URL(`${publicOrigin()}/ap/moves/${randomUUID()}`), actor: me, object: me, target: new URL(msg.target), to: ctx.getFollowersUri(handle) }));
+    return;
+  }
+  if (msg.t === 'delete') {
+    await ctx.sendActivity({ identifier: handle }, recipient, new Delete({ id: new URL(`${publicOrigin()}/ap/deletes/${randomUUID()}`), actor: me, object: me }));
     return;
   }
   if (msg.t === 'follow') activity = mkFollow(msg.id, me, target);
@@ -259,3 +264,13 @@ export async function onUndoFollow(db: Db, actorUrl: string, targetHandle: strin
   if (f.status === 'accepted' || f.requesterId === userId) await safeDeliver(deps, db, userId, actor.id, { t: 'undo', followId: myFollowId(f, userId) });
 }
 
+
+/**
+ * `Delete(actor)` received (#1967): the remote account is gone. Its cached row is erased, which cascades to the friendship,
+ * its invitations and the outings cached from it; buddy-book links fall back to a plain first name. Only when the activity's
+ * object is the sender itself (anything else is an `Event` removal handled elsewhere). Returns whether a row was removed.
+ */
+export function onActorDeleted(db: Db, actorUrl: string, objectUrl: string | null): boolean {
+  if (!objectUrl || objectUrl !== actorUrl) return false;
+  return db.delete(remoteActor).where(eq(remoteActor.actorUrl, actorUrl)).run().changes > 0;
+}

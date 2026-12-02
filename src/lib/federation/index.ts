@@ -15,7 +15,7 @@ import { getUserKeyPair, publicKeyPem } from './keys';
 import { upsertRemoteActor } from './remote-actors';
 import { isDomainBlocked, LIMITS, logRefusal, pruneRemoteOutings } from './moderation';
 import { onMove } from './move-receive';
-import { onAccept, onFollow, onReject, onUndoFollow } from './friends';
+import { onAccept, onActorDeleted, onFollow, onReject, onUndoFollow } from './friends';
 import { buildEvent, eventForReader, onDeleteEvent, onEvent, onJoinResult, onRemoteResponse, parseEvent } from './outings';
 import { DUP_ID_FEATURE, onRemoteDupId, readDupId } from './dup-id';
 import { JOIN_LINK_FEATURE, pruneClaims } from './claims';
@@ -202,6 +202,12 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
     .on(Create, (ctx, a) => onEventActivity(ctx, a))
     .on(Update, (ctx, a) => onEventActivity(ctx, a))
     .on(Delete, async (ctx, a) => {
+      // Account deleted on its server (#1967): handled first and from the signed actor id alone (its document is already 410).
+      const sender = a.actorId?.href ?? null;
+      if (sender && a.objectId?.href === sender) {
+        await guard('Delete(actor)', () => { onActorDeleted(db, sender, a.objectId?.href ?? null); });
+        return;
+      }
       const actorUrl = await cacheActor(ctx, a);
       if (actorUrl) await guard('Delete', () => { onDeleteEvent(db, actorUrl, a.objectId?.href ?? null); onRemoteRideDelete(db, actorUrl, a.objectId?.href ?? null); });
     })

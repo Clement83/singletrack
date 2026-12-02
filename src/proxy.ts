@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 import { isPublicPath, isPublicRead } from '@/lib/public-routes';
 import { isFederationPath } from '@/lib/federation/paths';
-import { federationEnabled } from '@/lib/federation/config';
+import { federationEnabled, publicOrigin } from '@/lib/federation/config';
 import { WRITE_HEADER } from '@/lib/current-user-const';
 
 // Optimistic filter (cookie presence): the real session check is redone on the server
@@ -29,6 +29,9 @@ async function handleFederation(req: NextRequest) {
   // `/nodeinfo/2.1` is read with `Accept: application/json` (Fedify's own `getNodeInfo`, Mastodon…), which `fedifyWith` only
   // routes for `/.well-known/nodeinfo`: hand it to Fedify directly, otherwise the document is a Next 404 (#1775).
   if (req.nextUrl.pathname.startsWith('/nodeinfo/')) return getFederation().fetch(req, { contextData: undefined });
+  // Deleted account (#1967): its actor URL answers 410 with a Tombstone (never 404, never the old document).
+  const gone = await goneActor(req);
+  if (gone) return gone;
   const next = fedifyWith(getFederation())();
   if (!guard.isInboxRequest(req, req.nextUrl.pathname)) return (await next(req)) as Response;
   // Inboxes (#1477): size, blocked server, rate, before signature verification.
@@ -37,6 +40,17 @@ async function handleFederation(req: NextRequest) {
   const res = (await next(new NextRequest(g.request))) as Response;
   guard.logFedifyRefusal(g.domain, res.status);
   return res;
+}
+
+async function goneActor(req: NextRequest): Promise<Response | null> {
+  const m = /^\/ap\/users\/([a-z0-9_]{1,64})$/.exec(req.nextUrl.pathname);
+  if (!m || req.method !== 'GET') return null;
+  const [{ getDb }, { isDeletedHandle }] = await Promise.all([import('@/db'), import('@/lib/federation/handle')]);
+  if (!isDeletedHandle(getDb().db, m[1])) return null;
+  const id = `${publicOrigin()}${req.nextUrl.pathname}`;
+  return new Response(JSON.stringify({ '@context': 'https://www.w3.org/ns/activitystreams', id, type: 'Tombstone', formerType: 'Person' }), {
+    status: 410, headers: { 'content-type': 'application/activity+json; charset=utf-8', 'cache-control': 'public, max-age=300' },
+  });
 }
 
 export const config = { matcher: ['/((?!_next/static|_next/image).*)'] };

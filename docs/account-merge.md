@@ -158,7 +158,7 @@ Recommendation, modelled on Mastodon's "redirect":
 - **Web**: profile pages show a "moved to `alice@new.example`" banner with a link; sign-in still works but lands on a reduced page: the merge status, the export window, **Undo the redirect**, and later **Delete the account**.
 - **Writes refused**: no new track, outing, answer or friend request (the API answers `409 errors.accountMoved`). Answers of upcoming outings already given stay.
 - **Undo**: possible as long as the person wants; it removes `movedTo` and the export grant, but **friends already moved stay moved** (as in Mastodon) and imported data stays on the main account.
-- **Deletion**: singletrack has **no account deletion today**. Recommended after the last co-organised outing is past: separate ticket (Q3).
+- **Deletion**: available since #1967 (§12). The proposal to delete the old account after a merge is a separate ticket (P15).
 
 ## 8. Security
 
@@ -225,3 +225,15 @@ It is attached (`PropertyValue` named `singletrack:dup-id`) to `Follow`/`Accept`
 ## Implementation notes
 
 - **P3 (#1968)**: `src/lib/federation/move.ts` (`startMove` → fresh code by email + fresh `alsoKnownAs` check of the main actor, `confirmMove` → alias checked again, `user.moved_to` / `moved_at`, `Move` to every remote friendship actor through `safeDeliver` (`Outbound` `move`), local friends repointed to the main account without duplicate, `cancelMove`). Routes `/api/profile/move` (GET/POST/PUT/DELETE, `assertUser({ allowMoved: true })`), step 2 on `/compte/fusion` (`AccountMove`), banner `MovedBanner` in the private layout. Actor serves `successor` (`movedTo`). Writes: `src/proxy.ts` flags non-read `/api` requests with `x-st-write`; `assertUser` then throws `AccountMovedError` (403 `accountMoved`) for a moved account. 30-day cooldown from `moved_at`; cancelling does not reset it and does not undo what the move already did (remote servers keep their `Move` effect; local friends stay repointed).
+
+## 12. Account deletion (#1967)
+
+Settings → "Delete my account": a first tap emails a fresh 6-digit code (10 min, 3 attempts, one per 30 s), the code confirms (`POST` / `DELETE /api/profile/delete`, open to a moved account). Irreversible. Code: `src/lib/account-delete.ts`, UI `src/components/account/account-delete.tsx`, tests `tests/account-delete.test.ts`.
+
+- **Erased**: sessions, sign-in data, keys, friends (local and remote), buddy-book links, paired app devices, preferences; tracks that are not public (private, friends, drafts); my ridden tracks, photos (files and thumbnails), videos (files), messages; my answers as a guest on other people's outings.
+- **Kept, anonymised**: public tracks I drew (`created_by` cleared); past outings I organised that other participants took part in (no organiser any more, so their history stays; media of others stays). A private past outing nobody else took part in is erased with its media folder.
+- **Upcoming outings I organise**: cancelled first through `cancelOuting` (account participants emailed, `Update(Event)` with the cancelled status sent), then handled like past ones.
+- **Federation**: `Delete(actor)` (object = the actor itself) is delivered to every remote account that knows this one (remote friends, organisers of outings I joined, remote guests of my outings). On receipt (`onActorDeleted`, only when the object is the sender), the remote account row is erased, which cascades to the friendship, its invitations and the outings cached from it. The actor URL then answers **410** with a `Tombstone` (`deleted_account`, `src/proxy.ts`); the handles (current and former) are never reused.
+- **Moved account** (#1968): may be deleted; the tombstone replaces the `movedTo` redirect (friends were already repointed by the `Move`).
+- The migrated database keeps `NO ACTION` on `outing.owner_id`, `invitation.user_id`, `invitation.created_by_user_id` and `contact.user_id` (the schema says `set null`): the deletion clears them explicitly.
+- Not covered: a manual database backup is untouched; deletion by an admin.
