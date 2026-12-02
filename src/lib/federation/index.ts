@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { count, eq, isNotNull } from 'drizzle-orm';
 import { createExponentialBackoffPolicy, createFederation, type Federation } from '@fedify/fedify';
-import { Accept, Activity, Create, Delete, Document, Endpoints, Event, Follow, Join, Leave, Person, PUBLIC_COLLECTION, Reject, TentativeAccept, Undo, Update } from '@fedify/vocab';
+import { Accept, Activity, Create, Delete, Document, Endpoints, Event, Follow, Join, Leave, Move, Person, PUBLIC_COLLECTION, Reject, TentativeAccept, Undo, Update } from '@fedify/vocab';
 import { SqliteKvStore, SqliteMessageQueue } from '@fedify/sqlite';
 import { getDb } from '@/db';
 import { outing, user } from '@/db/schema';
@@ -14,6 +14,7 @@ import { userIdByHandle } from './handle';
 import { getUserKeyPair, publicKeyPem } from './keys';
 import { upsertRemoteActor } from './remote-actors';
 import { isDomainBlocked, LIMITS, logRefusal, pruneRemoteOutings } from './moderation';
+import { onMove } from './move-receive';
 import { onAccept, onFollow, onReject, onUndoFollow } from './friends';
 import { buildEvent, eventForReader, onDeleteEvent, onEvent, onJoinResult, onRemoteResponse, parseEvent } from './outings';
 import { DUP_ID_FEATURE, onRemoteDupId, readDupId } from './dup-id';
@@ -203,6 +204,12 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
     .on(Delete, async (ctx, a) => {
       const actorUrl = await cacheActor(ctx, a);
       if (actorUrl) await guard('Delete', () => { onDeleteEvent(db, actorUrl, a.objectId?.href ?? null); onRemoteRideDelete(db, actorUrl, a.objectId?.href ?? null); });
+    })
+    // Account move of a remote friend (#1970): `actor` = `object` = old account, `target` = new one; verified fresh in `onMove`.
+    .on(Move, async (ctx, a) => {
+      const actorUrl = await cacheActor(ctx, a);
+      if (!actorUrl || (a.objectId && a.objectId.href !== actorUrl)) return;
+      await guard('Move', () => onMove(db, actorUrl, a.targetId?.href ?? null).then(() => undefined));
     })
     .on(Undo, async (ctx, undo) => {
       const actorUrl = await cacheActor(ctx, undo);

@@ -787,6 +787,7 @@
         "rate_limit": "Too many activities",
         "too_large": "Activity too large",
         "friend_quota": "Too many friend requests",
+        "move_invalid": "Invalid account move",
         "cache_full": "Too many cached outings",
         "invalid": "Invalid activity"
       }

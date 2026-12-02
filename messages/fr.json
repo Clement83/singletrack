@@ -787,6 +787,7 @@
         "rate_limit": "Trop d’activités",
         "too_large": "Activité trop grosse",
         "friend_quota": "Trop de demandes de copain",
+        "move_invalid": "Déménagement de compte invalide",
         "cache_full": "Trop de sorties en cache",
         "invalid": "Activité invalide"
       }

@@ -68,6 +68,9 @@ export const remoteActor = sqliteTable('remote_actor', {
   sharedInboxUrl: text('shared_inbox_url'),
   publicKeyPem: text('public_key_pem'),
   fetchedAt: integer('fetched_at', { mode: 'timestamp' }).notNull(),
+  /** Received `Move` (#1970): the account this actor moved to, and when (30-day cooldown, repeated `Move` ignored). */
+  movedTo: text('moved_to'),
+  movedAt: integer('moved_at', { mode: 'timestamp' }),
 });
 
 export const session = sqliteTable('session', {

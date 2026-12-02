@@ -38,7 +38,7 @@ afterEach(() => { vi.unstubAllEnvs(); delete (globalThis as G).__singletrackFede
 
 const row = (shared: string | null = null) => ({
   id: 'r1', actorUrl: 'https://b.example/ap/users/paul', handle: 'paul', domain: 'b.example', displayName: 'Paul',
-  inboxUrl: 'https://b.example/ap/users/paul/inbox', sharedInboxUrl: shared, publicKeyPem: null, fetchedAt: new Date(),
+  inboxUrl: 'https://b.example/ap/users/paul/inbox', sharedInboxUrl: shared, publicKeyPem: null, fetchedAt: new Date(), movedTo: null, movedAt: null,
 });
 
 describe('envoi Fedify des activités de copains (#1475)', () => {

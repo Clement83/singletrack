@@ -302,6 +302,13 @@
       "when": 1796223700956,
       "tag": "0042_typical_penance",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1796236305636,
+      "tag": "0043_illegal_the_executioner",
+      "breakpoints": true
     }
   ]
 }

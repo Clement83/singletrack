@@ -329,7 +329,7 @@ describe('sorties entre serveurs (#1476)', () => {
 });
 
 describe('envoi Fedify des sorties (#1476)', () => {
-  const row = { id: 'r1', actorUrl: 'https://b.example/ap/users/paul', handle: 'paul', domain: 'b.example', displayName: 'Paul', inboxUrl: 'https://b.example/ap/users/paul/inbox', sharedInboxUrl: null, publicKeyPem: null, fetchedAt: new Date() };
+  const row = { id: 'r1', actorUrl: 'https://b.example/ap/users/paul', handle: 'paul', domain: 'b.example', displayName: 'Paul', inboxUrl: 'https://b.example/ap/users/paul/inbox', sharedInboxUrl: null, publicKeyPem: null, fetchedAt: new Date(), movedTo: null, movedAt: null };
 
   it('adressage : publique = Public + abonnés ; copains = collection privée ; sur invitation = le seul invité', async () => {
     const o = await newOuting({ visibility: 'friends' });

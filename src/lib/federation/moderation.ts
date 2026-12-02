@@ -120,7 +120,7 @@ export function importBlockList(db: Db, csv: string): { added: number; skipped: 
 
 // ───────────────────────── Rejection log ─────────────────────────
 
-export type RefusalReason = 'blocked' | 'blocked_actor' | 'signature' | 'rate_limit' | 'too_large' | 'friend_quota' | 'cache_full' | 'invalid';
+export type RefusalReason = 'blocked' | 'blocked_actor' | 'signature' | 'rate_limit' | 'too_large' | 'friend_quota' | 'move_invalid' | 'cache_full' | 'invalid';
 
 /** One row per rejected activity: domain (or null), reason, activity type. No content, no account. Bounded to `logKeep` rows. */
 export function logRefusal(db: Db, e: { domain?: string | null; reason: RefusalReason; activity?: string | null }, now = new Date()): void {
