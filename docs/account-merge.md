@@ -209,3 +209,7 @@ Texts follow the existing UI rules (no explanatory copy beyond what the action n
 | — | [Humain] Decisions Q2 (others' media) and Q3 (delete the old account) | maintainer decisions with the recommendations above | — | — |
 
 Independent of this epic but needed for §7: **account deletion** (general feature), to open as its own epic if the maintainer wants it.
+
+## 9. Implementation log
+
+- **P2 (#1965) — alias on the main account.** `account_alias` (published as `alsoKnownAs` by the actor dispatcher) and `account_alias_challenge` (migration `0040`). `src/lib/federation/alias.ts`: `startAlias` (address / actor URL via `parseFriendInput`, own server, `privateHost`, blocked domains, WebFinger resolution, max 5 aliases, 30 s between codes) emails a fresh 6-digit code (hash only, 10 min, 3 attempts); `confirmAlias` records the alias; `removeAlias` needs only the session. API `GET|POST|PUT /api/profile/aliases`, `DELETE /api/profile/aliases/<id>`. Screen `/compte/fusion` (step 1, `AccountMerge`). Tests `tests/account-alias.test.ts`, `tests/federation-fedify.test.ts`.

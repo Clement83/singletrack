@@ -51,6 +51,14 @@ describe('Fedify : identité (#1474)', () => {
     expect(res.status).toBe(200);
     expect((await res.json()).id).toBe(`${ORIGIN}/ap/users/alice`);
   });
+  it('acteur : l’ancien compte déclaré (#1965) sort dans alsoKnownAs, rien sinon', async () => {
+    const { accountAlias } = await import('@/db/schema');
+    const db = (state.db as ReturnType<typeof openDb>).db;
+    expect((await (await get(`${ORIGIN}/ap/users/alice`, 'application/activity+json')).json()).alsoKnownAs).toBeUndefined();
+    db.insert(accountAlias).values({ userId: 'u1', actorUrl: 'https://old.example/ap/users/alice', address: 'alice@old.example' }).run();
+    expect((await (await get(`${ORIGIN}/ap/users/alice`, 'application/activity+json')).json()).alsoKnownAs).toBe('https://old.example/ap/users/alice');
+    db.delete(accountAlias).run();
+  });
   it('acteur Person : handle, prénom, inbox, outbox, followers, following, clé publique ; ni email ni stats', async () => {
     const res = await get(`${ORIGIN}/ap/users/alice`, 'application/activity+json');
     expect(res.status).toBe(200);

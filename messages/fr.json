@@ -647,10 +647,12 @@
       "text": "Ton code de connexion Singletrack : {otp}\n\nOu clique sur ce lien :\n{url}\n\nLe code est valable {minutes} minutes. Si tu n’as rien demandé, ignore ce mail.",
       "qrFile": "connexion.png"
     },
+    "aliasCode": {"intro":"Code pour déclarer {address} comme ton ancien compte\u00a0:","validity":"Le code est valable {minutes} minutes. Si tu n’as rien demandé, ignore ce mail\u00a0: rien ne change sans lui.","subject":"{code} — déclarer ton ancien compte","text":"Code pour déclarer {address} comme ton ancien compte Singletrack\u00a0: {code}\n\nLe code est valable {minutes} minutes. Si tu n’as rien demandé, ignore ce mail."},
     "friendInvite": {"intro":"{inviter} t’invite à une sortie VTT\u00a0:","button":"Voir la sortie","hint":"Le lien est personnel\u00a0: ouvre-le pour répondre «\u00a0GO\u00a0», «\u00a0peut-être\u00a0» ou «\u00a0non\u00a0».","subject":"{inviter} t’invite\u00a0: {title}","text":"{inviter} t’invite à une sortie VTT.\n\n{title}\n{date}\n\nVoir la sortie et répondre\u00a0:\n{url}"},
     "outingCancelled": {"intro":"{who} a supprimé une sortie à laquelle tu participais\u00a0:","button":"Voir la sortie","subject":"Sortie supprimée\u00a0: {title}","text":"{who} a supprimé une sortie à laquelle tu participais.\n\n{title}\n{date}\n\n{url}"},
     "outingTransferred": {"intro":"{who} te confie l’organisation d’une sortie\u00a0:","button":"Gérer la sortie","subject":"Tu organises maintenant\u00a0: {title}","text":"{who} te confie l’organisation de cette sortie.\n\n{title}\n{date}\n\nLa gérer\u00a0:\n{url}"}
   },
+  "accountMerge": {"title":"Fusion de comptes","step1":"Étape 1 · Déclarer ton ancien compte","intro":"Ton ancien compte est sur un autre serveur.","address":"Adresse de l’ancien compte","placeholder":"paul@ancien.exemple.fr","send":"Envoie-moi un code","code":"Code reçu par email","confirm":"Confirmer","codeSent":"Code envoyé par email.","added":"Ancien compte déclaré.","removed":"Alias retiré.","remove":"Retirer {address}","none":"Aucun ancien compte déclaré.","list":"Comptes déclarés","disabled":"La fédération est désactivée sur ce serveur.","back":"Mes sorties"},
   "remoteOutings": {
     "title": "Sorties d’autres serveurs",
     "back": "Mes sorties",
@@ -840,6 +842,10 @@
     "federationOff": "La fédération est désactivée sur ce serveur.",
     "selfFriend": "Tu ne peux pas être ton propre copain.",
     "addressNotFound": "Adresse introuvable, ou serveur incompatible.",
+    "aliasOwnServer": "Ce compte est sur ce serveur\u00a0: choisis-en un d’un autre serveur.",
+    "aliasLimit": "Trop d’alias déjà (5 maximum).",
+    "aliasExists": "Ce compte est déjà déclaré.",
+    "aliasCodeInvalid": "Code faux ou expiré. Demandes-en un nouveau.",
     "blocked": "Ce serveur est bloqué.",
     "alreadyFriends": "Vous êtes déjà copains.",
     "notFriend": "Cette personne n’est pas encore ton copain.",
@@ -1133,6 +1139,7 @@
     }
   },
   "pages": {
+    "merge": "Fusion de comptes · Singletrack",
     "newTrack": "Nouvelle trace · Singletrack",
     "editor": "Éditeur · Singletrack",
     "outings": "Mes sorties · Singletrack",

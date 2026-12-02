@@ -281,6 +281,13 @@
       "when": 1795949169512,
       "tag": "0039_aspiring_cloak",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1796207534356,
+      "tag": "0040_nervous_paibok",
+      "breakpoints": true
     }
   ]
 }

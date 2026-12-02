@@ -726,3 +726,30 @@ export const offlineJob = sqliteTable(
   },
   (t) => [index('offline_job_status_idx').on(t.status, t.createdAt)],
 );
+
+/**
+ * Account merge, step 1 (#1965, epic #1887, docs/account-merge.md §2): the main account declares its old account on another
+ * server. Published as `alsoKnownAs` in the actor; harmless alone (the `Move` needs the old server's own proof).
+ */
+export const accountAlias = sqliteTable(
+  'account_alias',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    actorUrl: text('actor_url').notNull(),
+    address: text('address').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex('account_alias_user_actor_idx').on(t.userId, t.actorUrl)],
+);
+
+/** Pending alias awaiting its fresh email code (one per account; hash only, 10 min, 3 attempts). */
+export const accountAliasChallenge = sqliteTable('account_alias_challenge', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  actorUrl: text('actor_url').notNull(),
+  address: text('address').notNull(),
+  codeHash: text('code_hash').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+});

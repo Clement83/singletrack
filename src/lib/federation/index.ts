@@ -1,3 +1,4 @@
+import { aliasUrls } from './alias';
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -72,6 +73,8 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
         endpoints: new Endpoints({ sharedInbox: ctx.getInboxUri() }),
         publicKey: keys[0]?.cryptographicKey,
         assertionMethods: keys.map((k) => k.multikey),
+        // Old accounts declared on other servers (#1965, `alsoKnownAs`): urls only, no label.
+        aliases: aliasUrls(db, row.id).map((u) => new URL(u)),
       });
     })
     .mapHandle((_ctx, username) => (userIdByHandle(db, username) ? username.toLowerCase() : null))

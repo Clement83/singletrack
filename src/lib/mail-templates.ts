@@ -102,3 +102,18 @@ ${button}
     text: t(`${k}.text`, { who: d.who, title: d.title, date: d.date, url: d.url ?? '' }),
   };
 }
+
+/** Fresh code to declare an old account as an alias (#1965): plain, the code and nothing to click. */
+export function aliasCodeMail(to: string, d: { code: string; address: string; minutes: number }, locale?: string | null): MailMessage {
+  const lang = isLocale(locale) ? locale : DEFAULT_LOCALE;
+  const t = translatorFor(lang) as unknown as (key: string, values?: Record<string, string | number>) => string;
+  const html = `<!doctype html><html lang="${lang}"><body style="margin:0;background:${c('background')};font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:${c('foreground')}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:${c('card')};border-radius:12px;padding:28px 24px;border:1px solid ${c('border')}">
+<tr><td style="font-size:22px;font-weight:650;letter-spacing:-0.4px;padding-bottom:16px">Singletrack</td></tr>
+<tr><td style="font-size:16px;line-height:1.5;padding-bottom:16px">${esc(t('mail.aliasCode.intro', { address: d.address }))}</td></tr>
+<tr><td align="center" style="font-size:36px;font-weight:700;letter-spacing:8px;padding:8px 0 24px;font-variant-numeric:tabular-nums">${esc(d.code)}</td></tr>
+<tr><td style="font-size:14px;line-height:1.5;color:${c('muted-foreground')}">${esc(t('mail.aliasCode.validity', { minutes: d.minutes }))}</td></tr>
+</table></td></tr></table></body></html>`;
+  return { to, subject: t('mail.aliasCode.subject', { code: d.code }), html, text: t('mail.aliasCode.text', { code: d.code, address: d.address, minutes: d.minutes }) };
+}
