@@ -295,6 +295,13 @@
       "when": 1796212935265,
       "tag": "0041_empty_wasp",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1796223700956,
+      "tag": "0042_typical_penance",
+      "breakpoints": true
     }
   ]
 }

@@ -59,6 +59,15 @@ describe('Fedify : identité (#1474)', () => {
     expect((await (await get(`${ORIGIN}/ap/users/alice`, 'application/activity+json')).json()).alsoKnownAs).toBe('https://old.example/ap/users/alice');
     db.delete(accountAlias).run();
   });
+  it('acteur : un compte déménagé (#1968) publie movedTo, rien sinon', async () => {
+    const { user } = await import('@/db/schema');
+    const { eq } = await import('drizzle-orm');
+    const db = (state.db as ReturnType<typeof openDb>).db;
+    expect((await (await get(`${ORIGIN}/ap/users/alice`, 'application/activity+json')).json()).movedTo).toBeUndefined();
+    db.update(user).set({ movedTo: 'https://new.example/ap/users/alice' }).where(eq(user.id, 'u1')).run();
+    expect((await (await get(`${ORIGIN}/ap/users/alice`, 'application/activity+json')).json()).movedTo).toBe('https://new.example/ap/users/alice');
+    db.update(user).set({ movedTo: null }).where(eq(user.id, 'u1')).run();
+  });
   it('acteur Person : handle, prénom, inbox, outbox, followers, following, clé publique ; ni email ni stats', async () => {
     const res = await get(`${ORIGIN}/ap/users/alice`, 'application/activity+json');
     expect(res.status).toBe(200);

@@ -9,6 +9,8 @@ import { PageHeader } from '@/components/page-header';
 import { requireUser } from '@/lib/current-user';
 import { federationEnabled } from '@/lib/federation/config';
 import { listAliases, pendingAlias } from '@/lib/federation/alias';
+import { moveState } from '@/lib/federation/move';
+import { AccountMove } from '@/components/account/account-move';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,6 +22,7 @@ export default async function Page() {
   const user = await requireUser();
   const t = await getTranslations('accountMerge');
   const { db } = getDb();
+  const ms = moveState(db, user.id);
   return (
     <>
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:pt-16 pb-[calc(var(--spacing-nav)+2rem+env(safe-area-inset-bottom))] lg:pl-[calc(var(--spacing-rail)+1rem)]">
@@ -27,7 +30,12 @@ export default async function Page() {
         <Link href="/sorties" className="flex min-h-touch items-center gap-2 text-body font-semibold text-primary underline-offset-4 hover:underline active:opacity-70">
           <ArrowLeft aria-hidden className="size-5" /> {t('back')}
         </Link>
-        {federationEnabled() ? <AccountMerge aliases={listAliases(db, user.id)} pending={pendingAlias(db, user.id)?.address ?? null} /> : <p className="text-body text-muted-foreground">{t('disabled')}</p>}
+        {federationEnabled() ? (
+          <>
+            <AccountMerge aliases={listAliases(db, user.id)} pending={pendingAlias(db, user.id)?.address ?? null} />
+            <AccountMove state={{ movedTo: ms.movedTo, pending: ms.pending?.address ?? null, cooldownUntil: ms.cooldownUntil?.toISOString() ?? null }} />
+          </>
+        ) : <p className="text-body text-muted-foreground">{t('disabled')}</p>}
       </main>
       <AppNav />
     </>

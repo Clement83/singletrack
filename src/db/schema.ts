@@ -35,6 +35,9 @@ export const user = sqliteTable('user', {
   /** Duplicate-detection id (#1966): slow hash of the normalised email, shared with singletrack servers only; `dupIdEmail` = the normalised email it was computed from (change detection). */
   dupId: text('dup_id'),
   dupIdEmail: text('dup_id_email'),
+  /** Account merge (#1968): actor URL of the main account this (old) account moved to; NULL = not moved. `movedAt` is kept after a cancel (30-day cooldown between two moves). */
+  movedTo: text('moved_to'),
+  movedAt: integer('moved_at', { mode: 'timestamp_ms' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
 }, (t) => [uniqueIndex('user_handle_unique').on(t.handle)]);
@@ -748,6 +751,17 @@ export const accountAlias = sqliteTable(
 
 /** Pending alias awaiting its fresh email code (one per account; hash only, 10 min, 3 attempts). */
 export const accountAliasChallenge = sqliteTable('account_alias_challenge', {
+  userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  actorUrl: text('actor_url').notNull(),
+  address: text('address').notNull(),
+  codeHash: text('code_hash').notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+});
+
+/** Pending move awaiting its fresh email code (#1968, one per account; hash only, 10 min, 3 attempts). */
+export const accountMoveChallenge = sqliteTable('account_move_challenge', {
   userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
   actorUrl: text('actor_url').notNull(),
   address: text('address').notNull(),

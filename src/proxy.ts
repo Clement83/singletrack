@@ -3,17 +3,22 @@ import { getSessionCookie } from 'better-auth/cookies';
 import { isPublicPath, isPublicRead } from '@/lib/public-routes';
 import { isFederationPath } from '@/lib/federation/paths';
 import { federationEnabled } from '@/lib/federation/config';
+import { WRITE_HEADER } from '@/lib/current-user-const';
 
 // Optimistic filter (cookie presence): the real session check is redone on the server
 // in every private layout/page (requireUser) and every write action (assertUser).
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+  // Writes (#1968): flagged for `assertUser`, which refuses them to a moved account. A client-sent value is overwritten.
+  const headers = new Headers(req.headers);
+  if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) headers.set(WRITE_HEADER, '1'); else headers.delete(WRITE_HEADER);
+  const pass = () => NextResponse.next({ request: { headers } });
   // Federation (#1474): BEFORE the redirect to /login. `FEDERATION=off`: 404, nothing reaches Fedify.
   if (isFederationPath(pathname)) {
     if (!federationEnabled()) return new NextResponse(null, { status: 404 });
     return await handleFederation(req);
   }
-  if (isPublicPath(pathname) || isPublicRead(pathname, req.method) || getSessionCookie(req)) return NextResponse.next();
+  if (isPublicPath(pathname) || isPublicRead(pathname, req.method) || getSessionCookie(req)) return pass();
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   return NextResponse.redirect(new URL('/login', req.url));
 }

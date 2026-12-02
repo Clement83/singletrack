@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/current-user';
 import { AccountMenu } from '@/components/account-menu';
+import { MovedBanner } from '@/components/account/moved-banner';
 import { ClientMessages } from '@/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +12,7 @@ export default async function PrivateLayout({ children }: { children: React.Reac
   if (!user.name) redirect('/bienvenue'); // new account without a first name (#1377)
   return (
     <ClientMessages zone="private">
+      <MovedBanner userId={user.id} />
       {children}
       <AccountMenu user={user} />
     </ClientMessages>

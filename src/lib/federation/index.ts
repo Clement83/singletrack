@@ -59,7 +59,7 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
 
   federation
     .setActorDispatcher(ACTOR_PATH, async (ctx, identifier) => {
-      const row = db.select({ id: user.id, name: user.name }).from(user).where(eq(user.handle, identifier.toLowerCase())).get();
+      const row = db.select({ id: user.id, name: user.name, movedTo: user.movedTo }).from(user).where(eq(user.handle, identifier.toLowerCase())).get();
       if (!row) return null;
       const keys = await ctx.getActorKeyPairs(identifier);
       // Handle and first name only: no email, no stats (and `profile_visibility` adds nothing more to expose).
@@ -76,6 +76,8 @@ export function buildFederation(opts: { dbFile?: string; origin?: string; allowP
         assertionMethods: keys.map((k) => k.multikey),
         // Old accounts declared on other servers (#1965, `alsoKnownAs`): urls only, no label.
         aliases: aliasUrls(db, row.id).map((u) => new URL(u)),
+        // Moved account (#1968): `movedTo`, read by the servers holding friends of this account.
+        ...(row.movedTo ? { successor: new URL(row.movedTo) } : {}),
       });
     })
     .mapHandle((_ctx, username) => (userIdByHandle(db, username) ? username.toLowerCase() : null))

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { Accept, Follow, Reject, Undo, type Actor } from '@fedify/vocab';
+import { Accept, Follow, Move, Reject, Undo, type Actor } from '@fedify/vocab';
 import type { Db } from '@/db';
 import { contact, friendship, remoteActor, user } from '@/db/schema';
 import { remotePairKey, removeFriendship, respondToRequest, type FriendResult } from '@/lib/friends';
@@ -25,7 +25,8 @@ export type Outbound =
   | { t: 'follow'; id: string }                      // my Follow (id of the URL `/ap/follows/<id>`), `<friendship>-back` for the one back
   | { t: 'accept'; followId: string }                // Accept of the received Follow (its URL)
   | { t: 'reject'; followId: string }
-  | { t: 'undo'; followId: string };                 // Undo of my Follow
+  | { t: 'undo'; followId: string }                  // Undo of my Follow
+  | { t: 'move'; target: string };                   // Move of my account to `target` (#1968)
 export type Deliver = (handle: string, to: typeof remoteActor.$inferSelect, msg: Outbound) => Promise<void>;
 
 export const followUrl = (id: string) => `${publicOrigin()}/ap/follows/${id}`;
@@ -107,6 +108,11 @@ export const deliverWithFedify: Deliver = async (handle, to, msg) => {
   const mkFollow = (id: string, actor: URL, object: URL) => new Follow({ id: new URL(followUrl(id)), actor, object });
   const recipient = { id: target, inboxId: new URL(to.inboxUrl), endpoints: to.sharedInboxUrl ? { sharedInbox: new URL(to.sharedInboxUrl) } : null };
   let activity;
+  if (msg.t === 'move') {
+    // Mastodon shape: actor = object = old account, target = main account, addressed to the followers.
+    await ctx.sendActivity({ identifier: handle }, recipient, new Move({ id: new URL(`${publicOrigin()}/ap/moves/${randomUUID()}`), actor: me, object: me, target: new URL(msg.target), to: ctx.getFollowersUri(handle) }));
+    return;
+  }
   if (msg.t === 'follow') activity = mkFollow(msg.id, me, target);
   else if (msg.t === 'undo') activity = new Undo({ id: new URL(`${publicOrigin()}/ap/undo/${randomUUID()}`), actor: me, object: mkFollow(msg.followId, me, target) });
   else {
@@ -121,7 +127,7 @@ export const deliverWithFedify: Deliver = async (handle, to, msg) => {
 export type FedDeps = { resolve: ResolveActor; deliver: Deliver };
 export const defaultDeps: FedDeps = { resolve: resolveWithFedify, deliver: deliverWithFedify };
 
-async function safeDeliver(deps: FedDeps, db: Db, userId: string, remoteActorId: string, msg: Outbound) {
+export async function safeDeliver(deps: FedDeps, db: Db, userId: string, remoteActorId: string, msg: Outbound) {
   const handle = getHandle(db, userId).handle;
   const to = db.select().from(remoteActor).where(eq(remoteActor.id, remoteActorId)).get();
   if (!handle || !to || !federationEnabled() || isDomainBlocked(db, to.domain)) return; // a blocked server receives nothing
