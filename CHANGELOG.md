@@ -7,6 +7,17 @@ Each release ticket writes the `## [X.Y.Z] - YYYY-MM-DD` section from the conven
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-02
+
+### Added
+- **Join an outing**: a "Join an outing" button on My outings accepts a full link, a link without scheme or a bare token; "Scan a QR code" reads an outing's QR code with the camera.
+- **Welcome window on invitation links**: visitors who are not signed in choose between "I have an account", "Create an account" and "Continue as a guest".
+- **Single share card**: personal invitations, group links, the federated address and app pairing share one Link / QR / Code component.
+- **Add a friend from another server**: by address (`paul@server`), profile link or QR scan, with clear errors (unknown server, blocked, already friends).
+
+### Fixed
+- Joining from a link now accepts this server's own links when federation is off, with a translated "federation off" error.
+
 ## [0.13.0] - 2026-11-29
 
 ### Added
