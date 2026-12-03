@@ -86,6 +86,31 @@ describe('proxy (#1482)', () => {
     });
   });
 
+  // Deleted account (#1967): the actor URL answers 410 Tombstone; other handles and other methods are not affected.
+  it('FEDERATION=on, compte supprimé (#1967) : acteur 410 Tombstone, pseudo libre et POST non concernés', async () => {
+    vi.stubEnv('FEDERATION', 'on');
+    vi.stubEnv('PUBLIC_URL', 'https://home.example');
+    vi.stubEnv('BETTER_AUTH_URL', 'https://home.example');
+    vi.stubEnv('DATABASE_URL', ':memory:');
+    vi.stubEnv('FEDERATION_DB', ':memory:');
+    vi.resetModules(); // fresh singleton connection on the in-memory database
+    const { getDb } = await import('@/db');
+    const { deletedAccount } = await import('@/db/schema');
+    const { proxy: fresh } = await import('@/proxy');
+    getDb().db.insert(deletedAccount).values({ handle: 'gone1', deletedAt: new Date() }).run();
+    const get = (p: string) => fresh(new NextRequest(`http://localhost${p}`, { headers: { accept: 'application/activity+json' } }));
+    const gone = await get('/ap/users/gone1');
+    expect(gone.status).toBe(410);
+    expect(gone.headers.get('content-type')).toBe('application/activity+json; charset=utf-8');
+    expect(gone.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(await gone.json()).toEqual({
+      '@context': 'https://www.w3.org/ns/activitystreams', id: 'https://home.example/ap/users/gone1', type: 'Tombstone', formerType: 'Person',
+    });
+    expect((await fresh(new NextRequest('http://localhost/ap/users/gone1', { method: 'POST', headers: { accept: 'application/activity+json' } }))).status).not.toBe(410);
+    expect((await get('/ap/users/alive')).status).not.toBe(410);
+    vi.unstubAllEnvs();
+  });
+
   it('un préfixe voisin n’est pas public (/sorties ≠ /s, /api/sx ≠ /api/s, /tx ≠ /t)', () => {
     for (const p of ['/sorties', '/api/sx', '/tx', '/login-admin', '/api/authx', '/api/locale/x', '/ix']) expect(isPublicPath(p), p).toBe(false);
   });
