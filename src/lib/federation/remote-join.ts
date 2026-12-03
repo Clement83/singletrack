@@ -43,6 +43,6 @@ export async function remoteJoin(db: Db, input: RemoteJoinInput, deps: ClaimLink
   if (!o || o.visibility !== 'public') return { ok: false, error: 'not_found' };
   if (o.status === 'cancelled') return { ok: false, error: 'closed' };
   if (!(await deps.supports(t.domain))) return { ok: false, error: 'serverIncompatible' };
-  const url = joinUrlOn(t.domain, outingObjectUrl(o.id), null);
+  const url = joinUrlOn(t.domain, outingObjectUrl(o.id), null, t.handle ? `${t.handle}@${t.domain}` : null);
   return url ? { ok: true, url } : { ok: false, error: 'invalidAddress' };
 }

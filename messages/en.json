@@ -10,6 +10,9 @@
     "title": "Sign in",
     "subtitle": "No password: we’ll email you a code.",
     "emailLabel": "Email",
+    "identifierLabel": "Email or username",
+    "codeSentToAccount": "Code sent to your account’s email address. You can also tap the link in the email or scan its QR code.",
+    "changeIdentifier": "Use another username",
     "sendCode": "Send me a code",
     "sending": "Sending…",
     "codeSentTo": "Code sent to <strong>{email}</strong>. You can also tap the link in the email or scan its QR code.",
@@ -31,6 +34,7 @@
       "invalidCode": "Wrong code.",
       "expired": "Code expired: ask for a new one.",
       "tooManyAttempts": "Too many tries with this code: ask for a new one.",
+      "unknownIdentifier": "Unknown username on this server.",
       "invalidEmail": "This email doesn’t look valid.",
       "generic": "That didn’t work, try again."
     }

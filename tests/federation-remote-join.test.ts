@@ -33,7 +33,7 @@ describe('remoteJoin (#1824)', () => {
   it('sortie publique : pas de claim, URL /rejoindre?uri= sur le serveur cible', async () => {
     mk('o1');
     const r = await remoteJoin(db, { target: 'moi@b.example', outingId: 'o1' }, yes);
-    expect(r).toEqual({ ok: true, url: `https://b.example/rejoindre?uri=${encodeURIComponent('https://a.example/ap/outings/o1')}` });
+    expect(r).toEqual({ ok: true, url: `https://b.example/rejoindre?uri=${encodeURIComponent('https://a.example/ap/outings/o1')}&login_hint=moi%40b.example` });
     expect(db.select().from(outingClaim).all()).toHaveLength(0);
   });
   it('sortie non publique ou inconnue ⇒ 404 ; annulée ⇒ closed', async () => {

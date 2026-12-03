@@ -28,9 +28,10 @@ export type ClaimLinkDeps = { supports: (domain: string) => Promise<boolean> };
 const defaultDeps: ClaimLinkDeps = { supports: (...a) => supportsJoinLink(...a) };
 
 /** `https://<their server>/rejoindre?uri=<Event>&claim=<claim URL>` (page of P2, #1823). */
-export function joinUrlOn(domain: string, eventUrl: string, claimUrl: string | null): string | null {
+export function joinUrlOn(domain: string, eventUrl: string, claimUrl: string | null, loginHint?: string | null): string | null {
   const origin = originOf(domain);
-  return origin ? `${origin}/rejoindre?uri=${encodeURIComponent(eventUrl)}${claimUrl ? `&claim=${encodeURIComponent(claimUrl)}` : ''}` : null;
+  // `login_hint` (#1991): the identifier typed here, so the person's own login arrives filled in.
+  return origin ? `${origin}/rejoindre?uri=${encodeURIComponent(eventUrl)}${claimUrl ? `&claim=${encodeURIComponent(claimUrl)}` : ''}${loginHint ? `&login_hint=${encodeURIComponent(loginHint)}` : ''}` : null;
 }
 
 async function checkTarget(target: unknown, deps: ClaimLinkDeps): Promise<{ ok: true; t: ReturnType<typeof parseJoinTarget> } | { ok: false; error: ClaimLinkError }> {
@@ -41,10 +42,10 @@ async function checkTarget(target: unknown, deps: ClaimLinkDeps): Promise<{ ok: 
   return { ok: true, t };
 }
 
-function finish(db: Db, o: OutingRow, invitationId: string | null, answer: ClaimAnswer, domain: string | null, now: Date): ClaimLinkResult {
+function finish(db: Db, o: OutingRow, invitationId: string | null, answer: ClaimAnswer, target: { handle: string | null; domain: string } | null, now: Date): ClaimLinkResult {
   const claim = createClaim(db, { outingId: o.id, invitationId, kind: invitationId ? 'personal' : 'group' }, now);
   const eventUrl = outingObjectUrl(o.id);
-  const joinUrl = domain ? joinUrlOn(domain, eventUrl, claim.url) ?? undefined : undefined;
+  const joinUrl = target ? joinUrlOn(target.domain, eventUrl, claim.url, target.handle ? `${target.handle}@${target.domain}` : null) ?? undefined : undefined;
   return { ok: true, claimUrl: claim.url, eventUrl, answer, ...(joinUrl ? { joinUrl } : {}) };
 }
 
@@ -68,7 +69,7 @@ export async function claimFromPersonalLink(db: Db, token: string, target: unkno
     const same = !!a && !!chk.t?.handle && a.handle.toLowerCase() === chk.t.handle && a.domain.toLowerCase() === chk.t.domain;
     if (!same) return { ok: false, error: 'alreadyClaimed' };
   }
-  return finish(db, o, inv.id, inv.status, chk.t?.domain ?? null, now);
+  return finish(db, o, inv.id, inv.status, chk.t, now);
 }
 
 /** Group link: must still be enabled (disabled ⇒ 404). Each remote account gets its own invitation when its answer arrives. */
@@ -79,5 +80,5 @@ export async function claimFromGroupLink(db: Db, openToken: string, target: unkn
   if (o.status === 'cancelled') return { ok: false, error: 'closed' };
   const chk = await checkTarget(target, deps);
   if (!chk.ok) return chk;
-  return finish(db, o, null, 'pending', chk.t?.domain ?? null, now);
+  return finish(db, o, null, 'pending', chk.t, now);
 }

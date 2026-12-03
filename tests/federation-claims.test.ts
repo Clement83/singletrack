@@ -109,7 +109,7 @@ describe('claims depuis un lien (#1822)', () => {
     expect(r).toMatchObject({ ok: true, eventUrl: obj('o1'), answer: 'maybe' });
     if (!r.ok) throw new Error();
     expect(r.claimUrl).toMatch(/^https:\/\/a\.example\/ap\/claims\//);
-    expect(r.joinUrl).toBe(joinUrlOn('b.example', obj('o1'), r.claimUrl));
+    expect(r.joinUrl).toBe(joinUrlOn('b.example', obj('o1'), r.claimUrl, 'moi@b.example'));
     expect(readClaim(db, r.claimUrl)?.claim).toMatchObject({ kind: 'personal', invitationId: inv.id });
     expect(await claimFromPersonalLink(db, inv.token, undefined, yes)).not.toHaveProperty('joinUrl');
     expect(await claimFromPersonalLink(db, 'x'.repeat(43), undefined, yes)).toEqual({ ok: false, error: 'not_found' });

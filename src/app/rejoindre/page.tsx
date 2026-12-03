@@ -6,6 +6,8 @@ import { getDb } from '@/db';
 import { Button } from '@/components/ui/button';
 import { getCurrentUser } from '@/lib/current-user';
 import { safeNext } from '@/lib/safe-next';
+import { safeLoginHint } from '@/lib/login-identifier';
+import { instanceDomain } from '@/lib/federation/config';
 import { resolveJoinTarget } from '@/lib/federation/join-link';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations('pages'))('outings'), robots: { index: false, follow: false } };
 }
 
-type Params = { uri?: string; claim?: string; answer?: string };
+type Params = { uri?: string; claim?: string; answer?: string; login_hint?: string };
 
 // Join an outing of another server from a link (#1823): reads the Event with the claim, then opens it in "Rides from other servers".
 export default async function Page({ searchParams }: { searchParams: Promise<Params> }) {
@@ -22,7 +24,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   for (const k of ['uri', 'claim', 'answer'] as const) if (typeof p[k] === 'string') here.set(k, p[k]);
   const next = safeNext(`/rejoindre?${here.toString()}`);
   const user = await getCurrentUser();
-  if (!user) redirect(next ? `/login?next=${encodeURIComponent(next)}` : '/login');
+  if (!user) {
+    const hint = safeLoginHint(p.login_hint, instanceDomain());
+    const q = new URLSearchParams();
+    if (next) q.set('next', next);
+    if (hint) q.set('login_hint', hint);
+    redirect(q.size ? `/login?${q.toString()}` : '/login');
+  }
   const t = await getTranslations('joinLink');
   const r = next ? await resolveJoinTarget(getDb().db, user.id, p.uri, p.claim, p.answer) : { ok: false as const, error: 'invalid' as const };
   if (r.ok) redirect(`/sorties/distante/${r.id}`);

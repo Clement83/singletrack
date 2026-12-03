@@ -10,6 +10,9 @@
     "title": "Connexion",
     "subtitle": "Pas de mot de passe : on t’envoie un code par mail.",
     "emailLabel": "Email",
+    "identifierLabel": "Email ou identifiant",
+    "codeSentToAccount": "Code envoyé à l’adresse email de ton compte. Tu peux aussi cliquer sur le lien du mail ou scanner son QR code.",
+    "changeIdentifier": "Changer d’identifiant",
     "sendCode": "Recevoir mon code",
     "sending": "Envoi…",
     "codeSentTo": "Code envoyé à <strong>{email}</strong>. Tu peux aussi cliquer sur le lien du mail ou scanner son QR code.",
@@ -31,6 +34,7 @@
       "invalidCode": "Code incorrect.",
       "expired": "Code expiré : demande-en un nouveau.",
       "tooManyAttempts": "Trop d’essais avec ce code : demande-en un nouveau.",
+      "unknownIdentifier": "Identifiant inconnu sur ce serveur.",
       "invalidEmail": "Cet email n’a pas l’air valide.",
       "generic": "Ça n’a pas marché, réessaie."
     }

@@ -9,10 +9,11 @@ import { authClient, otpError } from '@/lib/auth-client';
 import { FINE_POINTER } from '@/lib/use-desktop-autofocus';
 
 /** Passwordless sign-in (#1377): email → code received by email (or link / QR code from the same email). */
-export function LoginFlow({ next }: { next?: string }) {
+export function LoginFlow({ next, hint }: { next?: string; hint?: string }) {
   const router = useRouter();
   const t = useTranslations('auth');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(hint ?? ''); // what was typed: an email or an identifier (#1991)
+  const [mode, setMode] = useState<'email' | 'handle'>('email');
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [error, setError] = useState<string>();
   const [info, setInfo] = useState<string>();
@@ -27,12 +28,18 @@ export function LoginFlow({ next }: { next?: string }) {
   async function sendCode(to: string) {
     setPending(true);
     setError(undefined);
-    const { error } = await authClient.emailOtp.sendVerificationOtp(
-      { email: to, type: 'sign-in' },
-      next ? { headers: { 'x-login-next': next } } : undefined,
-    );
+    const res = await fetch('/api/login/code', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ identifier: to, next }),
+    }).catch(() => null);
     setPending(false);
-    if (error) return setError(t(`errors.${otpError(error)}`));
+    if (!res?.ok) {
+      const code = (await res?.json().catch(() => ({})))?.code as string | undefined;
+      if (code === 'UNKNOWN_IDENTIFIER') return setError(t('errors.unknownIdentifier'));
+      return setError(t(`errors.${otpError({ code, status: res?.status })}`));
+    }
+    setMode(((await res.json()) as { mode: 'email' | 'handle' }).mode);
     setEmail(to);
     setStep('code');
   }
@@ -40,12 +47,28 @@ export function LoginFlow({ next }: { next?: string }) {
   async function verify(otp: string) {
     setPending(true);
     setError(undefined);
-    const { data, error } = await authClient.signIn.emailOtp({ email, otp });
-    if (error) {
-      setPending(false);
-      return setError(t(`errors.${otpError(error)}`));
+    let name: string | undefined;
+    if (mode === 'handle') {
+      const res = await fetch('/api/login/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ identifier: email, otp }),
+      }).catch(() => null);
+      if (!res?.ok) {
+        setPending(false);
+        const code = (await res?.json().catch(() => ({})))?.code as string | undefined;
+        return setError(t(`errors.${otpError({ code, status: res?.status })}`));
+      }
+      name = ((await res.json()) as { user?: { name?: string } }).user?.name;
+    } else {
+      const { data, error } = await authClient.signIn.emailOtp({ email, otp });
+      if (error) {
+        setPending(false);
+        return setError(t(`errors.${otpError(error)}`));
+      }
+      name = data?.user.name;
     }
-    router.replace(data?.user.name ? (next ?? '/') : `/bienvenue${next ? `?next=${encodeURIComponent(next)}` : ''}`);
+    router.replace(name ? (next ?? '/') : `/bienvenue${next ? `?next=${encodeURIComponent(next)}` : ''}`);
     router.refresh();
   }
 
@@ -58,8 +81,8 @@ export function LoginFlow({ next }: { next?: string }) {
         }}
         className="flex flex-col gap-4"
       >
-        <Field label={t('emailLabel')} error={error}>
-          {(c) => <Input {...c} name="email" type="email" inputMode="email" autoComplete="email" spellCheck={false} autoCapitalize="none" defaultValue={email} required />}
+        <Field label={t('identifierLabel')} error={error}>
+          {(c) => <Input {...c} name="email" type="text" inputMode="email" autoComplete="username" spellCheck={false} autoCapitalize="none" defaultValue={email} required />}
         </Field>
         <Button type="submit" size="lg" disabled={pending}>
           {pending ? t('sending') : t('sendCode')}
@@ -77,7 +100,9 @@ export function LoginFlow({ next }: { next?: string }) {
       className="flex flex-col gap-4"
     >
       <p>
-        {t.rich('codeSentTo', { email, strong: (chunks) => <strong className="break-all">{chunks}</strong> })}
+        {mode === 'handle'
+          ? t('codeSentToAccount')
+          : t.rich('codeSentTo', { email, strong: (chunks) => <strong className="break-all">{chunks}</strong> })}
       </p>
       <Field label={t('codeLabel')} hint={info ?? t('codeHint')} error={error}>
         {(c) => (
@@ -104,7 +129,7 @@ export function LoginFlow({ next }: { next?: string }) {
       </Button>
       <div className="flex justify-between">
         <Button variant="ghost" onClick={() => { setStep('email'); setError(undefined); setInfo(undefined); }}>
-          {t('changeEmail')}
+          {mode === 'handle' ? t('changeIdentifier') : t('changeEmail')}
         </Button>
         <Button
           variant="ghost"
