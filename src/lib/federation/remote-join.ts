@@ -20,7 +20,7 @@ export const REMOTE_JOIN_STATUS: Record<RemoteJoinError, number> = {
   not_found: 404, revoked: 410, alreadyClaimed: 409, closed: 409, federationOff: 404, invalidAddress: 422, serverIncompatible: 422, sameServer: 422, invalidRequest: 400,
 };
 
-const defaultDeps: ClaimLinkDeps = { supports: supportsJoinLink };
+const defaultDeps: ClaimLinkDeps = { supports: (...a) => supportsJoinLink(...a) };
 
 export async function remoteJoin(db: Db, input: RemoteJoinInput, deps: ClaimLinkDeps = defaultDeps): Promise<RemoteJoinResult> {
   if (!federationEnabled()) return { ok: false, error: 'federationOff' };

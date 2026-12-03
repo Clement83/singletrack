@@ -25,7 +25,7 @@ export const CLAIM_LINK_STATUS: Record<ClaimLinkError, number> = {
 };
 
 export type ClaimLinkDeps = { supports: (domain: string) => Promise<boolean> };
-const defaultDeps: ClaimLinkDeps = { supports: supportsJoinLink };
+const defaultDeps: ClaimLinkDeps = { supports: (...a) => supportsJoinLink(...a) };
 
 /** `https://<their server>/rejoindre?uri=<Event>&claim=<claim URL>` (page of P2, #1823). */
 export function joinUrlOn(domain: string, eventUrl: string, claimUrl: string | null): string | null {

@@ -126,7 +126,12 @@ export const fetchEventWithFedify: JoinLinkDeps['fetchEvent'] = async (handle, e
   } catch { return null; }
 };
 
-export const defaultJoinLinkDeps: JoinLinkDeps = { ...defaultOutingDeps, fetchEvent: fetchEventWithFedify, lookupActor: lookupActorWithFedify };
+export const defaultJoinLinkDeps: JoinLinkDeps = {
+  // Lazy: this module sits in an import cycle with outings/index, so no export may be read at load time (#2018).
+  deliver: (...a) => defaultOutingDeps.deliver(...a),
+  fetchEvent: (...a) => fetchEventWithFedify(...a),
+  lookupActor: (...a) => lookupActorWithFedify(...a),
+};
 
 /** The organiser's actor, read by its URL (Fedify, bounded to 8 s). */
 export async function lookupActorWithFedify(actorUrl: string): Promise<ResolvedActor | null> {

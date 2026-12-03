@@ -22,7 +22,7 @@ const RESEND_MS = 30_000;
 
 export type AliasResult<T = unknown> = ({ ok: true } & T) | { ok: false; error: string };
 export type AliasDeps = { resolve: ResolveActor; mailer: Mailer; now?: () => Date };
-const defaultDeps: AliasDeps = { resolve: resolveWithFedify, mailer: sendMail };
+const defaultDeps: AliasDeps = { resolve: (a) => resolveWithFedify(a), mailer: (...a) => sendMail(...a) };
 
 const hash = (userId: string, code: string) => createHash('sha256').update(`${userId}:${code}`).digest('hex');
 const devHttp = () => process.env.FEDERATION_DEV_HTTP === '1';
