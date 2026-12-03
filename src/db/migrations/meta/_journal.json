@@ -330,6 +330,13 @@
       "when": 1796270514026,
       "tag": "0046_chilly_black_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796274098699,
+      "tag": "0047_brief_gravity",
+      "breakpoints": true
     }
   ]
 }

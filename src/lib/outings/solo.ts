@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { outing } from '@/db/schema';
 import { geometryStats, type EnrichOptions } from '@/lib/geo';
-import { analyzeRide, storeRide } from './ride';
+import { analyzeRide, storeRide, type RideStats } from './ride';
 import type { TrackSnapshot } from './snapshot';
 
 export const CLIENT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,7 +42,14 @@ export async function createSoloOutingFromRide(db: Db, userId: string, input: So
   const first = s.times?.[0];
   const startsAt = first != null ? new Date(first) : fallback;
   if (!startsAt) return { ok: false, error: 'date' };
+  return insertSoloOuting(db, userId, { stats: s, title, startsAt, clientId: input.clientId });
+}
 
+/** Solo past outing from already analysed stats (shared by the app recording and the account import #1974). Idempotent on `(createdBy, clientId)`. */
+export function insertSoloOuting(db: Db, userId: string, input: { stats: RideStats; title: string; startsAt: Date; clientId: string }): SoloResult {
+  const { stats: s, title, startsAt } = input;
+  const prior = existing(db, userId, input.clientId);
+  if (prior) return { ok: true, created: false, slug: prior.slug };
   const g = geometryStats(s.geometry);
   if (!g.bbox || !g.start) return { ok: false, error: 'noPoints' };
   const now = new Date();

@@ -827,3 +827,38 @@ export const remoteActorDupId = sqliteTable('remote_actor_dup_id', {
   remoteActorId: text('remote_actor_id').primaryKey().references(() => remoteActor.id, { onDelete: 'cascade' }),
   dupId: text('dup_id').notNull(),
 }, (t) => [index('remote_actor_dup_id_idx').on(t.dupId)]);
+
+/**
+ * Account merge, import on the main account (#1974, epic #1887, docs/account-merge.md §4.3): one job per `(main account, old
+ * actor)`, run in the background and resumable. `progress` = per collection `{ total, done, skipped, failed, next, finished }`
+ * (`next` = URL of the next page to read, the resume point). Counters are also derived from `account_import_item`.
+ */
+export const accountImport = sqliteTable(
+  'account_import',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    sourceActorUrl: text('source_actor_url').notNull(),
+    exportUrl: text('export_url').notNull(),
+    status: text('status', { enum: ['pending', 'running', 'done', 'failed'] }).notNull().default('pending'),
+    progress: text('progress', { mode: 'json' }).$type<Record<string, { total: number; done: number; skipped: number; failed: number; next: string | null; finished: boolean }>>().notNull().default({}),
+    error: text('error'),
+    heartbeatAt: integer('heartbeat_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+    finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [uniqueIndex('account_import_user_source_idx').on(t.userId, t.sourceActorUrl)],
+);
+
+/** One imported item: `source_id` = id on the old server, `local_id` = the track / outing created here. Prevents any duplicate on a re-run. */
+export const accountImportItem = sqliteTable(
+  'account_import_item',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    importId: text('import_id').notNull().references(() => accountImport.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    sourceId: text('source_id').notNull(),
+    localId: text('local_id').notNull(),
+  },
+  (t) => [uniqueIndex('account_import_item_idx').on(t.importId, t.kind, t.sourceId)],
+);

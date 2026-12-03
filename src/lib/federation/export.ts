@@ -120,14 +120,16 @@ function outingItems(db: Db, s: Scope, after: string, limit: number): Item[] {
 function rideItems(db: Db, s: Scope, after: string, limit: number): Item[] {
   const local = db.select().from(outingRide).where(and(myRideFilter(s.userId, myInvitationIds(db, s.userId)), gt(outingRide.id, after))).orderBy(asc(outingRide.id)).limit(limit).all();
   const moments = local.length ? db.select().from(outingRideMoment).where(inArray(outingRideMoment.rideId, local.map((r) => r.id))).all() : [];
+  const outingOf = new Map(local.length ? db.select({ id: outing.id, title: outing.title, startsAt: outing.startsAt }).from(outing).where(inArray(outing.id, [...new Set(local.map((r) => r.outingId))])).all().map((o) => [o.id, o]) : []);
+  // `title` / `startsAt` (#1974): the outing's, so the importer can name the history entry it creates for the ride.
   const localItems: Item[] = local.map((r) => ({
-    id: r.id, kind: 'ride', outing: r.outingId, geometry: r.geometry, distanceM: r.distanceM, gainM: r.gainM, movingSec: r.movingSec, elapsedSec: r.elapsedSec,
+    id: r.id, kind: 'ride', outing: r.outingId, title: outingOf.get(r.outingId)?.title ?? null, startsAt: outingOf.get(r.outingId)?.startsAt.toISOString() ?? null, geometry: r.geometry, distanceM: r.distanceM, gainM: r.gainM, movingSec: r.movingSec, elapsedSec: r.elapsedSec,
     times: r.times, moments: moments.filter((m) => m.rideId === r.id).map((m) => ({ lat: m.lat, lon: m.lon, at: m.at, name: m.name, type: m.type })),
     createdAt: r.createdAt.toISOString(),
   }));
-  const remote: Item[] = db.select({ r: remoteRide, eventUrl: remoteOuting.objectUrl }).from(remoteRide).innerJoin(remoteOuting, eq(remoteOuting.id, remoteRide.remoteOutingId))
-    .where(and(eq(remoteRide.userId, s.userId), gt(remoteRide.id, after))).orderBy(asc(remoteRide.id)).limit(limit).all().map(({ r, eventUrl }) => ({
-      id: r.id, kind: 'remoteRide', outing: r.remoteOutingId, eventUrl, geometry: r.geometry, distanceM: r.distanceM, gainM: r.gainM, movingSec: r.movingSec,
+  const remote: Item[] = db.select({ r: remoteRide, eventUrl: remoteOuting.objectUrl, title: remoteOuting.title, startsAt: remoteOuting.startsAt }).from(remoteRide).innerJoin(remoteOuting, eq(remoteOuting.id, remoteRide.remoteOutingId))
+    .where(and(eq(remoteRide.userId, s.userId), gt(remoteRide.id, after))).orderBy(asc(remoteRide.id)).limit(limit).all().map(({ r, eventUrl, title, startsAt }) => ({
+      id: r.id, kind: 'remoteRide', outing: r.remoteOutingId, eventUrl, title, startsAt: startsAt.toISOString(), geometry: r.geometry, distanceM: r.distanceM, gainM: r.gainM, movingSec: r.movingSec,
       elapsedSec: r.elapsedSec, times: r.times, moments: [], createdAt: r.updatedAt.toISOString(),
     }));
   return mergeById(localItems, remote, limit);
