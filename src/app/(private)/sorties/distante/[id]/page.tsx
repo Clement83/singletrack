@@ -7,6 +7,10 @@ import { getDb } from '@/db';
 import { AppNav } from '@/components/app-nav';
 import { Badge } from '@/components/ui/badge';
 import { OutingView } from '@/components/outings/outing-view';
+import { RemoteCoorganizer } from '@/components/outings/remote-coorganizer';
+import { utcToParisInputs } from '@/lib/outings/time';
+import { remoteOuting } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 import { RemoteAnswer } from '@/components/outings/remote-answer';
 import { RemoteModeration } from '@/components/federation/remote-moderation';
 import { requireUser } from '@/lib/current-user';
@@ -40,6 +44,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const rides = joined ? listMyRemoteRide(db, user.id, o.id) : [];
   const canRide = joined && canUploadRide(o);
   const base = `/api/remote-outings/${o.id}`;
+  // Co-organiser (#1976): state kept from the organiser's own Event (`ext.coorg`), never guessed here.
+  const coorg = o.coorganizer && o.status === 'planned' && !o.closed;
+  const objectUrl = coorg ? db.select({ u: remoteOuting.objectUrl }).from(remoteOuting).where(eq(remoteOuting.id, o.id)).get()?.u ?? '' : '';
+  const localId = objectUrl.split('/').pop() ?? '';
+  const when = utcToParisInputs(o.startsAt);
   return (
     <>
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:pt-16 pb-[calc(var(--spacing-nav)+2rem+env(safe-area-inset-bottom))] lg:pl-[calc(var(--spacing-rail)+1rem)]">
@@ -57,6 +66,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline">{t('badge', { domain: o.organizer.domain })}</Badge>
+                {o.coorganizer && <Badge variant="primary">{t('coorgBadge')}</Badge>}
                 {o.invited && <Badge variant="primary">{t('invited')}</Badge>}
                 <Badge variant="outline">{t('going', { n: o.yesCount })}</Badge>
                 {o.spotsLeft != null && <Badge variant={o.spotsLeft === 0 ? 'danger' : 'outline'}>{t('spots', { n: o.spotsLeft })}</Badge>}
@@ -80,6 +90,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           activity={canRide || rides.length > 0 ? <RideSection base={`${base}/ride`} rides={rides} planned={null} canUpload={canRide} /> : undefined}
           secondaryActions={
             <>
+              {coorg && (
+                <RemoteCoorganizer
+                  id={o.id} title={o.title} date={when.date} time={when.time} label={o.label} maxParticipants={o.maxParticipants} domain={o.organizer.domain}
+                  shareUrl={o.visibility === 'invite' || !localId ? null : `https://${o.organizer.domain}/?o=${localId}`} shareCode={localId}
+                />
+              )}
               <p className="text-small text-muted-foreground">{t('copy')}</p>
               <RemoteModeration id={o.id} actorId={o.organizer.actorId} domain={o.organizer.domain} />
             </>

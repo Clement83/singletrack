@@ -1,0 +1,1 @@
+ALTER TABLE `remote_outing` ADD `coorg_user_id` text;

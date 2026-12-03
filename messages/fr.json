@@ -664,6 +664,26 @@
   "accountOptions": {"title":"Options","back":"Mes sorties"},
   "accountMerge": {"title":"Fusion de comptes","step1":"Étape 1 · Déclarer ton ancien compte","intro":"Ton ancien compte est sur un autre serveur.","address":"Adresse de l’ancien compte","placeholder":"paul@ancien.exemple.fr","send":"Envoie-moi un code","code":"Code reçu par email","confirm":"Confirmer","codeSent":"Code envoyé par email.","added":"Ancien compte déclaré.","removed":"Alias retiré.","remove":"Retirer {address}","none":"Aucun ancien compte déclaré.","list":"Comptes déclarés","disabled":"La fédération est désactivée sur ce serveur.","back":"Mes sorties","step2":"Étape 2 · Déménager ce compte","moveIntro":"À faire sur ton ancien compte. Saisis l’adresse de ton compte principal (il doit déjà déclarer celui-ci comme ancien compte). Tes copains d’autres serveurs te suivent ; ce compte devient ensuite en lecture seule.","moveAddress":"Adresse du compte principal","moveSend":"Envoie-moi un code","moveConfirm":"Déménager ce compte","moveCodeSent":"Code envoyé par email.","moved":"Compte déménagé.","movedTo":"Ce compte a déménagé vers {address}.","cancelMove":"Annuler le déménagement","moveCancelled":"Déménagement annulé.","cooldown":"Un autre déménagement sera possible à partir du {date}.","banner":"Ce compte a déménagé vers {address}. Il est en lecture seule.","bannerAction":"Gérer","step3":"Étape 3 · Importer mes données","importIntro":"À faire sur ton compte principal, une fois l’ancien compte déménagé. Tes traces, tes sorties passées avec leurs photos et vidéos et tes traces roulées sont copiées ici ; tu peux relancer sans risque de doublon.","importStart":"Importer mes données","importResume":"Reprendre l’import","importAgain":"Relancer l’import","importRunning":"Import en cours…","importDone":"Import terminé.","importFrom":"Depuis {address}","importTracks":"Traces","importRides":"Traces roulées","importOutings":"Sorties passées","importMedia":"Photos et vidéos","importResponses":"Réponses aux sorties à venir","importCount":"{done} sur {total}","importSkipped":"{n, plural, one {# déjà présente} other {# déjà présentes}}","importFailedCount":"{n, plural, one {# en erreur} other {# en erreurs}}","importStarted":"Import lancé.","cleanupLabel":"Ancien compte","cleanupMain":"Tout est récupéré depuis {address}. Supprimer l’ancien compte ?","cleanupOld":"Tout est récupéré sur {address}. Supprimer ce compte ?","cleanupUpcoming":"{n, plural, one {# sortie à venir sera annulée.} other {# sorties à venir seront annulées.}}","cleanupDelete":"Supprimer","cleanupKeep":"Garder la redirection"},
   "remoteOutings": {
+    "coorgBadge": "Co-organisateur",
+    "coorg": {
+      "title": "Actions d’organisateur",
+      "edit": "Modifier",
+      "cancel": "Annuler la sortie",
+      "close": "Fermer",
+      "save": "Enregistrer",
+      "fieldTitle": "Titre",
+      "fieldDate": "Date",
+      "fieldTime": "Heure",
+      "fieldPlace": "Lieu de rendez-vous",
+      "fieldSeats": "Places (facultatif)",
+      "saved": "Envoyé à {domain}.",
+      "cancelled": "Annulation envoyée à {domain}.",
+      "unreachable": "{domain} est injoignable pour l’instant.",
+      "cancelConfirm": "La sortie sera annulée pour tout le monde, sur {domain} et chez les invités.",
+      "cancelGo": "Annuler la sortie",
+      "share": "Partager la sortie",
+      "code": "Code de la sortie"
+    },
     "title": "Sorties d’autres serveurs",
     "back": "Mes sorties",
     "badge": "autre serveur · {domain}",
@@ -803,6 +823,7 @@
     }
   },
   "errors": {
+    "coorgForbidden": "Tu ne peux pas gérer cette sortie.",
     "offlineInvalid": "Région invalide.",
     "offlineExists": "Cette région existe déjà.",
     "offlineNotBuilt": "Construis d’abord le pack.",

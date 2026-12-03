@@ -102,6 +102,7 @@ async function RemoteCard({ o, locale }: { o: RemoteOutingView; locale: string }
       <p className="text-small text-muted-foreground">{t('by', { name: o.organizer.name, domain: o.organizer.domain })}{o.label ? ` · ${o.label}` : ''}</p>
       <div className="flex flex-wrap gap-2">
         <Badge variant="primary">{tl(`level.${o.level}`)}</Badge>
+        {o.coorganizer && <Badge variant="primary">{t('coorgBadge')}</Badge>}
         {o.invited && o.answer === 'pending' && <Badge variant="primary">{t('invited')}</Badge>}
         {o.answer !== 'pending' && <Badge variant="outline">{t(`answers.${o.answer}`)}</Badge>}
         <Badge variant="outline">{t('going', { n: o.yesCount })}</Badge>

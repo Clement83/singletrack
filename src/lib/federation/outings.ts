@@ -4,7 +4,7 @@ import { Temporal } from '@js-temporal/polyfill';
 import { Accept, Create, Delete, Document, Event, Flag, Join, Leave, Place, PUBLIC_COLLECTION, Reject, TentativeAccept, Tombstone, Update } from '@fedify/vocab';
 import type { Db } from '@/db';
 import {
-  federationReport, invitation, outing, remoteActor, remoteActorBlock, remoteOuting, remoteResponse, user,
+  federationReport, invitation, outing, outingCoorganizer, remoteActor, remoteActorBlock, remoteOuting, remoteResponse, user,
   OUTING_EBIKE, OUTING_LEVELS, OUTING_STATUS, OUTING_VISIBILITIES, type OutingRow,
 } from '@/db/schema';
 import { simplifyGeometry } from '@/lib/geo';
@@ -51,6 +51,8 @@ export type OutingExt = {
   yesCount: number;
   status: OutingRow['status'];
   track: TrackSnapshot | null;
+  /** #1976: only in the copy addressed to a co-organiser's account ("you may edit / cancel this outing"). */
+  coorg?: true;
 };
 
 export type EventData = {
@@ -182,6 +184,7 @@ export function parseExt(href: string | null | undefined): OutingExt | null {
     yesCount: Math.min(Math.max(Math.floor(num(raw.yesCount) ?? 0), 0), 10_000),
     status: oneOf(OUTING_STATUS, raw.status, 'planned'),
     track: sanitizeTrack(raw.track),
+    ...(raw.coorg === true ? { coorg: true as const } : {}),
   };
 }
 
@@ -244,7 +247,18 @@ export async function publishOuting(db: Db, outingId: string, verb: 'Create' | '
   const data = o && eventData(db, o);
   if (!o || !data) return;
   const handle = getHandle(db, organizerOf(o)!).handle!;
-  for (const to of recipientsOf(db, o)) await send(db, deps, handle, to, { t: 'event', verb, data, addressing: o.visibility });
+  const coorg = new Set(db.select({ a: outingCoorganizer.remoteActorId }).from(outingCoorganizer).where(eq(outingCoorganizer.outingId, o.id)).all().map((r) => r.a));
+  const sent = new Set<string>();
+  for (const to of recipientsOf(db, o)) {
+    sent.add(to.id);
+    // A co-organiser (#1976) gets its own copy, addressed to it alone and flagged: its server shows the organiser actions.
+    if (coorg.has(to.id)) await send(db, deps, handle, to, { t: 'event', verb, data: { ...data, ext: { ...data.ext, coorg: true } }, addressing: 'invite' });
+    else await send(db, deps, handle, to, { t: 'event', verb, data, addressing: o.visibility });
+  }
+  if (!coorg.size) return;
+  for (const to of db.select().from(remoteActor).where(inArray(remoteActor.id, [...coorg].filter((id) => !sent.has(id)))).all()) {
+    await send(db, deps, handle, to, { t: 'event', verb: 'Update', data: { ...data, ext: { ...data.ext, coorg: true } }, addressing: 'invite' });
+  }
 }
 
 /** `Create` to these remote friends only ("invitation only": each guest's server, nobody else). */
@@ -360,11 +374,13 @@ export function onEvent(
   const actor = getRemoteActor(db, actorUrl);
   if (!actor || data.actorUrl !== actor.actorUrl || new URL(data.objectUrl).host !== new URL(actor.actorUrl).host) return null;
   const e = data.ext;
-  const values = {
+  const values: Omit<typeof remoteOuting.$inferInsert, 'objectUrl' | 'fetchedAt'> = {
     remoteActorId: actor.id, title: data.title, description: data.description, startsAt: data.startsAt,
     meetingLat: data.lat, meetingLon: data.lon, meetingLabel: data.label, level: e.level, ebike: e.ebike,
     track: e.track, status: e.status, visibility: e.visibility, maxParticipants: e.maxParticipants, yesCount: e.yesCount, updatedAt: now,
   };
+  const coorgUid = e.coorg ? localHandles.map((h) => userIdByHandle(db, h)).find((u): u is string => !!u) : undefined;
+  if (coorgUid) values.coorgUserId = coorgUid;
   const existing = db.select().from(remoteOuting).where(eq(remoteOuting.objectUrl, data.objectUrl)).get();
   // An outing belongs to its organiser: another actor does not change it.
   if (existing && existing.remoteActorId !== actor.id) return null;
@@ -425,6 +441,8 @@ export type RemoteOutingView = {
   maxParticipants: number | null; yesCount: number; spotsLeft: number | null; closed: boolean; track: TrackSnapshot | null;
   organizer: { actorId: string; name: string; handle: string; domain: string; profileUrl: string };
   /** Guest (answer expected) / my answer / state on the organiser's server. */
+  /** I (local account) co-organise it (#1976): edit, cancel, share. */
+  coorganizer: boolean;
   invited: boolean; answer: 'pending' | 'yes' | 'maybe' | 'no'; state: 'none' | 'sent' | 'accepted' | 'rejected'; reason: string | null;
 };
 
@@ -438,7 +456,7 @@ export function listRemoteOutings(db: Db, userId: string, opts: { id?: string; n
     .where(opts.id ? eq(remoteOuting.id, opts.id) : undefined).orderBy(desc(remoteOuting.startsAt)).all();
   return rows
     .filter(({ o }) => !blocked.has(o.remoteActorId))
-    .filter(({ o }) => o.visibility === 'public' || mine.has(o.id) || (o.visibility === 'friends' && friends.has(o.remoteActorId)))
+    .filter(({ o }) => o.visibility === 'public' || mine.has(o.id) || o.coorgUserId === userId || (o.visibility === 'friends' && friends.has(o.remoteActorId)))
     .map(({ o, a }): RemoteOutingView => {
       const r = mine.get(o.id);
       return {
@@ -447,7 +465,7 @@ export function listRemoteOutings(db: Db, userId: string, opts: { id?: string; n
         spotsLeft: o.maxParticipants == null ? null : Math.max(0, o.maxParticipants - o.yesCount),
         closed: isClosed(o, now), track: o.track,
         organizer: { actorId: a.id, name: a.displayName || a.handle, handle: a.handle, domain: a.domain, profileUrl: a.actorUrl },
-        invited: !!r, answer: r?.answer ?? 'pending', state: r?.state ?? 'none', reason: r?.reason ?? null,
+        coorganizer: o.coorgUserId === userId, invited: !!r, answer: r?.answer ?? 'pending', state: r?.state ?? 'none', reason: r?.reason ?? null,
       };
     })
     .filter((v) => opts.id || v.startsAt.getTime() + GRACE_MS >= now.getTime())
@@ -472,6 +490,58 @@ export async function respondRemote(
     .onConflictDoUpdate({ target: [remoteResponse.remoteOutingId, remoteResponse.userId], set: { answer, state: 'sent', reason: null, joinId, updatedAt: now } }).run();
   const claimUrl = db.select({ c: remoteResponse.claimUrl }).from(remoteResponse).where(and(eq(remoteResponse.remoteOutingId, remoteOutingId), eq(remoteResponse.userId, userId))).get()?.c;
   await send(db, deps, handle, row.a, { t: 'join', joinId, objectUrl: row.o.objectUrl, answer, ...(claimUrl ? { claimUrl } : {}) });
+  return { ok: true };
+}
+
+export type CoorgActionResult = { ok: true } | { ok: false; error: 'not_found' | 'forbidden' | 'closed' | 'invalid' | 'federationOff' };
+export type CoorgEdit = { title?: unknown; description?: unknown; startsAt?: unknown; label?: unknown; level?: unknown; ebike?: unknown; maxParticipants?: unknown };
+
+/** The outing I co-organise (#1976) with its organiser's actor; the checks are the ones the organiser's server repeats (#1972). */
+function coorgTarget(db: Db, userId: string, remoteOutingId: string, now: Date):
+  { row: { o: typeof remoteOuting.$inferSelect; a: ActorRow }; handle: string } | { fail: CoorgActionResult } {
+  const row = db.select({ o: remoteOuting, a: remoteActor }).from(remoteOuting).innerJoin(remoteActor, eq(remoteActor.id, remoteOuting.remoteActorId)).where(eq(remoteOuting.id, remoteOutingId)).get();
+  if (!row) return { fail: { ok: false, error: 'not_found' } };
+  if (row.o.coorgUserId !== userId) return { fail: { ok: false, error: 'forbidden' } };
+  const handle = getHandle(db, userId).handle;
+  if (!federationEnabled() || !handle) return { fail: { ok: false, error: 'federationOff' } };
+  if (row.o.status !== 'planned' || row.o.startsAt.getTime() + GRACE_MS < now.getTime()) return { fail: { ok: false, error: 'closed' } };
+  return { row, handle };
+}
+
+/**
+ * Edit of an outing I co-organise (#1976): signed `Update(Event)` attributed to **my** actor, sent to the organiser's server, which
+ * checks I am a co-organiser, applies it and re-publishes as the organiser. The local copy follows at once (and again on the organiser's `Update`).
+ */
+export async function coorganizerEdit(db: Db, userId: string, remoteOutingId: string, input: CoorgEdit, deps: OutingFedDeps = defaultOutingDeps, now = new Date()): Promise<CoorgActionResult> {
+  const t = coorgTarget(db, userId, remoteOutingId, now);
+  if ('fail' in t) return t.fail;
+  const { o, a } = t.row;
+  const title = typeof input.title === 'string' ? input.title.trim() : o.title;
+  const startsAt = typeof input.startsAt === 'string' ? new Date(input.startsAt) : o.startsAt;
+  const description = input.description === undefined ? o.description : typeof input.description === 'string' ? input.description.trim().slice(0, 2000) || null : null;
+  const label = input.label === undefined ? o.meetingLabel : typeof input.label === 'string' ? input.label.trim().slice(0, 120) || null : null;
+  const level = input.level === undefined ? o.level : input.level;
+  const ebike = input.ebike === undefined ? o.ebike : input.ebike;
+  const max = input.maxParticipants === undefined ? o.maxParticipants : input.maxParticipants;
+  if (!title || title.length > 120 || !Number.isFinite(startsAt.getTime())
+    || !(OUTING_LEVELS as readonly string[]).includes(level as string) || !(OUTING_EBIKE as readonly string[]).includes(ebike as string)
+    || (max !== null && (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > 500))) return { ok: false, error: 'invalid' };
+  const next = { title, description, startsAt, meetingLabel: label, level: level as OutingRow['level'], ebike: ebike as OutingRow['ebike'], maxParticipants: max as number | null };
+  db.update(remoteOuting).set({ ...next, updatedAt: now }).where(eq(remoteOuting.id, o.id)).run();
+  const data: EventData = {
+    objectUrl: o.objectUrl, actorUrl: `${publicOrigin()}/ap/users/${t.handle}`, title, description, startsAt, lat: o.meetingLat, lon: o.meetingLon, label,
+    ext: { v: 1, level: next.level, ebike: next.ebike, visibility: o.visibility, maxParticipants: max as number | null, yesCount: o.yesCount, status: 'planned', track: null },
+  };
+  await send(db, deps, t.handle, a, { t: 'event', verb: 'Update', data, addressing: 'invite' });
+  return { ok: true };
+}
+
+/** Cancellation of an outing I co-organise (#1976): signed `Delete(Event)` to the organiser's server (= cancellation, the outing is never erased there). */
+export async function coorganizerCancel(db: Db, userId: string, remoteOutingId: string, deps: OutingFedDeps = defaultOutingDeps, now = new Date()): Promise<CoorgActionResult> {
+  const t = coorgTarget(db, userId, remoteOutingId, now);
+  if ('fail' in t) return t.fail;
+  db.update(remoteOuting).set({ status: 'cancelled', updatedAt: now }).where(eq(remoteOuting.id, t.row.o.id)).run();
+  await send(db, deps, t.handle, t.row.a, { t: 'delete', objectUrl: t.row.o.objectUrl });
   return { ok: true };
 }
 

@@ -394,6 +394,8 @@ export const remoteOuting = sqliteTable(
     visibility: text('visibility', { enum: OUTING_VISIBILITIES }).notNull().default('invite'),
     maxParticipants: integer('max_participants'),
     yesCount: integer('yes_count').notNull().default(0),
+    /** Local account that co-organises this outing (#1976): set when the organiser's server sends its Event with `ext.coorg`. */
+    coorgUserId: text('coorg_user_id'),
     fetchedAt: integer('fetched_at', { mode: 'timestamp' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
   },
