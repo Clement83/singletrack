@@ -42,6 +42,31 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+describe('received Move towards this server (#2019)', () => {
+  const LOCAL = 'https://fed1.example/ap/users/mia';
+  beforeEach(() => {
+    db.insert(user).values({ id: 'u3', name: 'Mia', email: 'm@x.test', handle: 'mia' }).run();
+    docs[LOCAL] = doc(LOCAL, { aliases: [OLD] });
+    docs[OLD] = doc(OLD, { movedTo: LOCAL });
+  });
+  it('turns the friendship into a local one, sends only the Undo, caches no local actor', async () => {
+    befriend('u1', 'old');
+    expect(await onMove(db, OLD, LOCAL, deps)).toEqual({ ok: true, moved: 1, merged: 0 });
+    const f = rows()[0];
+    expect(f.remoteActorId).toBeNull();
+    expect(f.status).toBe('accepted');
+    expect([f.requesterId, f.addresseeId].sort()).toEqual(['u1', 'u3']);
+    expect(sent.map((s) => s.msg.t)).toEqual(['undo']);
+    expect(db.select().from(remoteActor).where(eq(remoteActor.actorUrl, LOCAL)).get()).toBeUndefined();
+  });
+  it('merges when already local friends', async () => {
+    befriend('u1', 'old');
+    db.insert(friendship).values({ requesterId: 'u1', addresseeId: 'u3', pairKey: [ 'u1', 'u3' ].sort().join(':'), status: 'accepted' }).run();
+    expect(await onMove(db, OLD, LOCAL, deps)).toEqual({ ok: true, moved: 0, merged: 1 });
+    expect(rows()).toHaveLength(1);
+  });
+});
+
 describe('received Move', () => {
   it('repoints every local friend of the old actor to the new one, Follow to the new, Undo to the old', async () => {
     befriend('u1', 'old'); befriend('u2', 'old');

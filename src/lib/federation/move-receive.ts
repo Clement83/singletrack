@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { contact, friendship, remoteActor, remoteActorBlock } from '@/db/schema';
-import { remotePairKey } from '@/lib/friends';
+import { contact, friendship, remoteActor, remoteActorBlock, user } from '@/db/schema';
+import { pairKey, remotePairKey } from '@/lib/friends';
 import { rateLimit } from '@/lib/outings/rate-limit';
-import { federationEnabled } from './config';
+import { federationEnabled, publicOrigin } from './config';
 import { defaultDeps, safeDeliver, type FedDeps } from './friends';
 import { privateHost } from './join-link';
 import { isDomainBlocked, logRefusal } from './moderation';
@@ -53,6 +53,41 @@ export const defaultMoveReceiveDeps = (): MoveReceiveDeps => ({ ...defaultDeps, 
 
 export type MoveOutcome = { ok: true; moved: number; merged: number } | { ok: false; reason: string };
 
+/** Local account behind an actor path `/ap/users/<handle>`, if any. */
+function localUserOfActor(db: Db, pathname: string): { id: string } | null {
+  const m = /^\/ap\/users\/([^/]+)\/?$/.exec(pathname);
+  if (!m) return null;
+  return db.select({ id: user.id }).from(user).where(eq(user.handle, decodeURIComponent(m[1]))).get() ?? null;
+}
+
+/** The old remote actor's friendships here are turned into local friendships with `mainId` (merged if one already exists). */
+async function moveToLocal(db: Db, old: typeof remoteActor.$inferSelect, targetHref: string, mainId: string, deps: MoveReceiveDeps, now: Date): Promise<MoveOutcome> {
+  db.update(remoteActor).set({ movedTo: targetHref, movedAt: now }).where(eq(remoteActor.id, old.id)).run();
+  let moved = 0, merged = 0;
+  for (const f of db.select().from(friendship).where(eq(friendship.remoteActorId, old.id)).all()) {
+    const userId = f.requesterId ?? f.addresseeId;
+    if (!userId) continue;
+    const sentFollow = f.requesterId === userId || f.status === 'accepted';
+    const oldFollowId = f.requesterId === userId ? f.id : `${f.id}-back`;
+    const key = pairKey(userId, mainId);
+    const existing = userId !== mainId ? db.select().from(friendship).where(eq(friendship.pairKey, key)).get() : null;
+    if (userId === mainId || existing) {
+      db.delete(friendship).where(eq(friendship.id, f.id)).run();
+      merged++;
+    } else {
+      const theyAsked = f.requesterId === null;
+      db.update(friendship).set({
+        requesterId: theyAsked ? mainId : userId, addresseeId: theyAsked ? userId : mainId,
+        remoteActorId: null, remoteFollowId: null, pairKey: key,
+      }).where(eq(friendship.id, f.id)).run();
+      moved++;
+    }
+    db.update(contact).set({ remoteActorId: null }).where(and(eq(contact.ownerUserId, userId), eq(contact.remoteActorId, old.id))).run();
+    if (sentFollow) await safeDeliver(deps, db, userId, old.id, { t: 'undo', followId: oldFollowId });
+  }
+  return { ok: true, moved, merged };
+}
+
 /** `Move` from `actorUrl` (signature verified by Fedify; `actor` = `object`, checked by the caller) towards `targetUrl`. */
 export async function onMove(db: Db, actorUrl: string, targetUrl: string | null, deps: MoveReceiveDeps = defaultMoveReceiveDeps()): Promise<MoveOutcome> {
   const now = (deps.now ?? (() => new Date()))();
@@ -73,6 +108,10 @@ export async function onMove(db: Db, actorUrl: string, targetUrl: string | null,
   const [newDoc, oldDoc] = await Promise.all([deps.fetchActor(target.href), deps.fetchActor(old.actorUrl)]);
   if (!newDoc || newDoc.id !== target.href || !newDoc.aliases.includes(old.actorUrl)) return refuse('no-alias', old.domain);
   if (!oldDoc || oldDoc.movedTo !== target.href) return refuse('no-moved-to', old.domain);
+
+  // Target on this very server (#2019): the friend becomes a local friend, nothing goes over federation but the Undo to the old account.
+  const localMain = target.origin === new URL(publicOrigin()).origin ? localUserOfActor(db, target.pathname) : null;
+  if (localMain) return moveToLocal(db, old, target.href, localMain.id, deps, now);
 
   const main = upsertRemoteActor(db, { actorUrl: target.href, handle: newDoc.handle, displayName: newDoc.displayName, inboxUrl: newDoc.inboxUrl, sharedInboxUrl: newDoc.sharedInboxUrl }, now);
   db.update(remoteActor).set({ movedTo: target.href, movedAt: now }).where(eq(remoteActor.id, old.id)).run();

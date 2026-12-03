@@ -355,8 +355,9 @@ async function main() {
   ok('Paul\'s friendship with the old account moved to the main account');
   // Paul and the main account live on the same server: their friendship should be a local one, without a request bouncing back (#2019).
   await sleep(2000);
-  gap(rawB.prepare("select 1 from friendship where status = 'accepted' and remote_actor_id is null and pair_key = ?").get(pairKey(paulB.id, miaB.id))
-    && !rawB.prepare('select 1 from friendship f join remote_actor r on r.id = f.remote_actor_id where r.actor_url like ?').get(`${O[1]}/%`), '#2019', 'Paul (same server as the main account) becomes a local friend, no request to himself');
+  if (!rawB.prepare("select 1 from friendship where status = 'accepted' and remote_actor_id is null and pair_key = ?").get(pairKey(paulB.id, miaB.id))
+    || rawB.prepare('select 1 from friendship f join remote_actor r on r.id = f.remote_actor_id where r.actor_url like ?').get(`${O[1]}/%`)) fail('Paul (same server as the main account) should be a local friend, no request to himself (#2019)');
+  ok('Paul (same server as the main account) became a local friend, no request to himself');
   // Alice (local friend on A) is repointed to the main account: a Follow reaches B.
   await poll('Alice not repointed on A', () => rawA.prepare('select 1 from friendship f join remote_actor r on r.id = f.remote_actor_id where f.requester_id = ? and r.actor_url = ?').get(aliceA.id, MIA_B));
   await poll('Alice\'s Follow not received on B', () => rawB.prepare("select 1 from friendship f join remote_actor r on r.id = f.remote_actor_id where r.handle = 'alice' and (f.requester_id = ? or f.addressee_id = ?)").get(miaB.id, miaB.id));
