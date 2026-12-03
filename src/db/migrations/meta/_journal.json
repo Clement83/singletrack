@@ -344,6 +344,13 @@
       "when": 1796277669918,
       "tag": "0048_sturdy_caretaker",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1796288494313,
+      "tag": "0049_bent_clea",
+      "breakpoints": true
     }
   ]
 }

@@ -15,6 +15,8 @@ import { DuplicateChoice } from '@/components/account/duplicate-choice';
 import { AccountMove } from '@/components/account/account-move';
 import { AccountImport } from '@/components/account/account-import';
 import { importState } from '@/lib/federation/import';
+import { AccountCleanup } from '@/components/account/account-cleanup';
+import { mainCleanupOffers, oldCleanupOffer } from '@/lib/federation/cleanup';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
@@ -39,6 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
         </Link>
         {federationEnabled() ? (
           <>
+            <AccountCleanup main={mainCleanupOffers(db, user.id)} old={oldCleanupOffer(db, user.id)} />
             {choice && <DuplicateChoice choice={choice} main={main} />}
             <AccountMerge aliases={listAliases(db, user.id)} pending={pendingAlias(db, user.id)?.address ?? null} initialAddress={main === 'local' ? choice?.match.address : undefined} />
             <AccountMove state={{ movedTo: ms.movedTo, pending: ms.pending?.address ?? null, cooldownUntil: ms.cooldownUntil?.toISOString() ?? null }} initialAddress={main === 'remote' ? choice?.match.address : undefined} />

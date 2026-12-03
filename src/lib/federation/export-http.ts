@@ -4,6 +4,7 @@ import { getDb } from '@/db';
 import { parseRange } from '@/lib/outings/video-http';
 import { clientIp, rateLimit } from '@/lib/outings/rate-limit';
 import { fileRange } from '@/lib/outings/videos';
+import { markExportRead } from './cleanup';
 import { federationEnabled, publicOrigin } from './config';
 import { EXPORT_RATE_PER_MIN, exportAccess, exportManifest, exportMediaFile, exportPage, isExportCollection, type ExportAccess } from './export';
 
@@ -55,7 +56,9 @@ export function exportHandlers(signer: SignerOf = fedifySigner, now: () => Date 
       const r = await access(req, p.handle);
       if (!r.ok) return r.res;
       const after = new URL(req.url).searchParams.get('after') ?? '';
-      return json(exportPage(getDb().db, r.a, p.collection, after.slice(0, 100), now()));
+      const page = exportPage(getDb().db, r.a, p.collection, after.slice(0, 100), now());
+      if (!page.next) markExportRead(getDb().db, r.a.userId, p.collection); // #1978: last page read by the main account
+      return json(page);
     },
     async media(req: Request, { params }: { params: Params }) {
       const p = await params;

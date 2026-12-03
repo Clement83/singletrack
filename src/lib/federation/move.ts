@@ -117,7 +117,7 @@ export async function confirmMove(db: Db, userId: string, code: unknown, deps: M
   const host = new URL(c.actorUrl).host;
   if (isDomainBlocked(db, host)) return { ok: false, error: 'blocked' };
 
-  db.update(user).set({ movedTo: c.actorUrl, movedAt: now }).where(eq(user.id, userId)).run();
+  db.update(user).set({ movedTo: c.actorUrl, movedAt: now, exportRead: null, cleanupKeptAt: null }).where(eq(user.id, userId)).run();
   db.delete(accountMoveChallenge).where(eq(accountMoveChallenge.userId, userId)).run();
 
   // Remote friendship actors (accepted and pending, either way) get the `Move`.

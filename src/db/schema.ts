@@ -38,6 +38,10 @@ export const user = sqliteTable('user', {
   /** Account merge (#1968): actor URL of the main account this (old) account moved to; NULL = not moved. `movedAt` is kept after a cancel (30-day cooldown between two moves). */
   movedTo: text('moved_to'),
   movedAt: integer('moved_at', { mode: 'timestamp_ms' }),
+  /** After the merge (#1978): export collections the main account has read to their last page (JSON list); all of them = everything recovered. */
+  exportRead: text('export_read', { mode: 'json' }).$type<string[]>(),
+  /** After the merge (#1978): "Keep the redirect" chosen on the old account, the deletion offer is no longer shown. */
+  cleanupKeptAt: integer('cleanup_kept_at', { mode: 'timestamp_ms' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
 }, (t) => [uniqueIndex('user_handle_unique').on(t.handle)]);
@@ -846,6 +850,8 @@ export const accountImport = sqliteTable(
     heartbeatAt: integer('heartbeat_at', { mode: 'timestamp_ms' }),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
     finishedAt: integer('finished_at', { mode: 'timestamp_ms' }),
+    /** #1978: "Keep the redirect" chosen on the main account, the offer to delete the old account is no longer shown. */
+    cleanupKeptAt: integer('cleanup_kept_at', { mode: 'timestamp_ms' }),
   },
   (t) => [uniqueIndex('account_import_user_source_idx').on(t.userId, t.sourceActorUrl)],
 );

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,14 @@ export function AccountImport({ initial }: { initial: State }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const running = active(state);
+  const router = useRouter();
+  const wasRunning = useRef(running);
+
+  // #1978: the end of an import may bring the offer to delete the old account (server-rendered on the page).
+  useEffect(() => {
+    if (wasRunning.current && !running) router.refresh();
+    wasRunning.current = running;
+  }, [running, router]);
 
   useEffect(() => {
     if (!running) return;

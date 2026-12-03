@@ -11,6 +11,7 @@ import { getDefaultOutingVisibility, getDefaultTrackVisibility, getCharte } from
 import { config } from '@/lib/config';
 import { isAdmin } from '@/lib/admin';
 import { duplicatesOf } from '@/lib/federation/duplicates';
+import { upcomingOwnedOutings } from '@/lib/federation/cleanup';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,7 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Options page (#1992): settings that used to crowd the user menu.
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ supprimer?: string }> }) {
+  const sp = await searchParams;
   const user = await requireUser();
   const t = await getTranslations('accountOptions');
   const { db } = getDb();
@@ -37,6 +39,8 @@ export default async function Page() {
           isAdmin={isAdmin(user)}
           sourceUrl={config.sourceUrl}
           duplicates={duplicatesOf(db, user.id)}
+          upcoming={upcomingOwnedOutings(db, user.id)}
+          deleteOpen={sp.supprimer === '1'}
         />
       </main>
       <AppNav />
