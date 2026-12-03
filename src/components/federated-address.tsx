@@ -9,8 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { ShareCard } from '@/components/share/share-card';
 
-/** Federated address `handle@domain` (#1474): copy button, and a single change of the identifier. */
-export function FederatedAddress({ handle, address, canChange }: { handle: string; address: string; canChange: boolean }) {
+/**
+ * Federated address `handle@domain` (#1474): copy button, and a single change of the identifier.
+ * `compact` (#1993, user menu): discreet card, no change here (it lives on the profile, #1990).
+ */
+export function FederatedAddress({ handle, address, canChange, compact = false }: { handle: string; address: string; canChange: boolean; compact?: boolean }) {
   const t = useTranslations('userMenu');
   const tc = useTranslations('share.card');
   const router = useRouter();
@@ -37,8 +40,8 @@ export function FederatedAddress({ handle, address, canChange }: { handle: strin
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-label uppercase text-muted-foreground">{t('fedTitle')}</h3>
-      <ShareCard url={`/ap/users/${handle}`} code={address} codeLabel={tc('codeAddress')} title={t('fedTitle')} />
-      {canChange &&
+      <ShareCard url={`/ap/users/${handle}`} code={address} codeLabel={tc('codeAddress')} title={t('fedTitle')} variant={compact ? 'compact' : 'full'} />
+      {canChange && !compact &&
         (editing ? (
           <form onSubmit={save} className="flex flex-col gap-3">
             <Field label={t('fedHandleLabel')} hint={`${t('fedHandleRule')}. ${t('fedEditHint')}`} error={error}>

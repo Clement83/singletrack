@@ -411,7 +411,10 @@
       "groupTitle": "Lien de groupe",
       "codeInvite": "Code d’invitation",
       "codeAddress": "Adresse",
-      "codePairing": "Code d’association"
+      "codePairing": "Code d’association",
+      "viewQr": "QR",
+      "viewLink": "Lien",
+      "copyValue": "Copier"
     },
     "title": "Partager et préparer",
     "share": "Partager la sortie",

@@ -11,7 +11,7 @@ import { PAIRING_TTL_MS } from '@/lib/app/constants';
 type Device = { id: string; deviceName: string; createdAt: string; lastUsedAt: string | null };
 type Pairing = { code: string; link: string; expiresAt: string };
 
-/** "Pair the app" (#1720): QR + short code (5 min) for the Android companion app, list of paired devices with revocation. */
+/** "Pair the app" (#1720): QR + short code (5 min) for the Android companion app, list of paired devices with revocation. Shown in a popup from the user menu (#1993), whose title names it. */
 export function AppDevices() {
   const t = useTranslations('userMenu.appDevices');
   const tc = useTranslations('share.card');
@@ -60,7 +60,6 @@ export function AppDevices() {
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-label uppercase text-muted-foreground">{t('title')}</h3>
       {shown ? (
         <ShareCard url={shown.link} code={shown.code} codeLabel={tc('codePairing')} title={t('title')} personal />
       ) : (

@@ -411,7 +411,10 @@
       "groupTitle": "Group link",
       "codeInvite": "Invitation code",
       "codeAddress": "Address",
-      "codePairing": "Pairing code"
+      "codePairing": "Pairing code",
+      "viewQr": "QR",
+      "viewLink": "Link",
+      "copyValue": "Copy"
     },
     "title": "Share and get ready",
     "share": "Share the ride",

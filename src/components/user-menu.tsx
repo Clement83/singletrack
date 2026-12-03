@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { LogOut, Settings, UserRound, X } from 'lucide-react';
+import { LogOut, Settings, Smartphone, UserRound, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DESKTOP, useMediaQuery } from '@/lib/use-media-query';
 import { authClient } from '@/lib/auth-client';
@@ -33,7 +33,7 @@ function Avatar({ name, className }: { name: string; className?: string }) {
 }
 
 /** Menu content (#1992): the essentials only; settings live on /compte. Shared by the mobile drawer and the desktop panel. */
-function MenuBody({ user, onDone, version }: { user: User; onDone: () => void; version: string }) {
+function MenuBody({ user, onDone, onPair, version }: { user: User; onDone: () => void; onPair: () => void; version: string }) {
   const t = useTranslations('userMenu');
   const tProfile = useTranslations('userProfile');
   const router = useRouter();
@@ -53,8 +53,11 @@ function MenuBody({ user, onDone, version }: { user: User; onDone: () => void; v
           </Link>
         </Button>
       </div>
-      {user.fed && <FederatedAddress {...user.fed} />}
-      <AppDevices />
+      {user.fed && <FederatedAddress {...user.fed} compact />}
+      <Button variant="outline" className="w-full justify-start" onClick={onPair}>
+        <Smartphone aria-hidden />
+        {t('appDevices.pair')}
+      </Button>
       <Button
         variant="outline"
         className="w-full"
@@ -98,6 +101,9 @@ export function UserMenu({ user, className, version }: { user: User; className?:
   const pathname = usePathname();
   const desktop = useMediaQuery(DESKTOP);
   const [open, setOpen] = useState(false);
+  // The companion-app popup lives outside the menu: it survives the menu closing (#1993).
+  const [pairOpen, setPairOpen] = useState(false);
+  const tApp = useTranslations('userMenu.appDevices');
   const panelId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -141,10 +147,21 @@ export function UserMenu({ user, className, version }: { user: User; className?:
 
   if (HIDDEN_ON.includes(pathname)) return null;
 
+  const onPair = () => {
+    setOpen(false);
+    setPairOpen(true);
+  };
+  const pairSheet = (
+    <ActionSheet open={pairOpen} onOpenChange={setPairOpen} title={tApp('title')}>
+      <AppDevices />
+    </ActionSheet>
+  );
+
   if (desktop)
     return (
       <>
         {trigger}
+        {pairSheet}
         {open && (
           <div
             ref={panelRef}
@@ -159,15 +176,18 @@ export function UserMenu({ user, className, version }: { user: User; className?:
                 <X />
               </Button>
             </div>
-            <MenuBody user={user} version={version} onDone={() => setOpen(false)} />
+            <MenuBody user={user} version={version} onDone={() => setOpen(false)} onPair={onPair} />
           </div>
         )}
       </>
     );
 
   return (
-    <ActionSheet open={open} onOpenChange={setOpen} title={t('title')} trigger={trigger} header={<Identity user={user} />}>
-      <MenuBody user={user} version={version} onDone={() => setOpen(false)} />
-    </ActionSheet>
+    <>
+      <ActionSheet open={open} onOpenChange={setOpen} title={t('title')} trigger={trigger} header={<Identity user={user} />}>
+        <MenuBody user={user} version={version} onDone={() => setOpen(false)} onPair={onPair} />
+      </ActionSheet>
+      {pairSheet}
+    </>
   );
 }

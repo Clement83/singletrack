@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import QRCode from 'qrcode';
 import en from '../messages/en.json';
 import fr from '../messages/fr.json';
-import { groupCode, isWebUrl, resolveShareUrl } from '@/lib/share-code';
+import { compactValue, groupCode, isWebUrl, nextCompactView, resolveShareUrl } from '@/lib/share-code';
 import { qrSvg } from '@/lib/outings/qr';
 import { ShareCard } from '@/components/share/share-card';
 
@@ -40,6 +40,36 @@ describe('ShareCard', () => {
       expect(html).toContain(messages.share.card.personal);
     });
   }
+  it('compact variant: one value line, QR and Link toggles, no tablist (#1993)', () => {
+    const html = renderToString(
+      createElement(NextIntlClientProvider, { locale: 'fr', messages: fr, timeZone: 'Europe/Paris' } as never,
+        createElement(ShareCard, { url: '/ap/users/paul', code: 'paul@example.org', codeLabel: 'Adresse', title: 'T', variant: 'compact' })),
+    );
+    expect(html).not.toContain('role="tab"');
+    expect(html).toContain('paul@example.org');
+    expect(html).toContain(fr.share.card.viewQr);
+    expect(html).toContain(fr.share.card.viewLink);
+    expect(html).toContain(fr.share.card.copyValue);
+    expect(html).toContain('aria-pressed="false"');
+  });
+  it('the default variant keeps the three tabs (#1993 does not change other shares)', () => {
+    const html = renderToString(
+      createElement(NextIntlClientProvider, { locale: 'fr', messages: fr, timeZone: 'Europe/Paris' } as never,
+        createElement(ShareCard, { url: '/i/abc', code: 'abc', codeLabel: 'Code', title: 'T' })),
+    );
+    expect(html.match(/role="tab"/g)).toHaveLength(3);
+  });
+  it('compact toggles: tapping a view opens it, tapping it again returns to the code', () => {
+    expect(nextCompactView('code', 'qr')).toBe('qr');
+    expect(nextCompactView('qr', 'link')).toBe('link');
+    expect(nextCompactView('qr', 'qr')).toBe('code');
+    expect(nextCompactView('link', 'link')).toBe('code');
+  });
+  it('compact copy: the code while the code is shown, the link behind the QR and the link', () => {
+    expect(compactValue('code', 'paul@example.org', 'https://x.org/ap/users/paul')).toBe('paul@example.org');
+    expect(compactValue('qr', 'paul@example.org', 'https://x.org/ap/users/paul')).toBe('https://x.org/ap/users/paul');
+    expect(compactValue('link', 'paul@example.org', 'https://x.org/ap/users/paul')).toBe('https://x.org/ap/users/paul');
+  });
   it('has the same share.card keys in FR and EN', () => {
     expect(Object.keys(fr.share.card).sort()).toEqual(Object.keys(en.share.card).sort());
   });

@@ -6,7 +6,7 @@ import { Copy, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { qrSvg } from '@/lib/outings/qr';
-import { groupCode, isWebUrl, resolveShareUrl } from '@/lib/share-code';
+import { compactValue, groupCode, isWebUrl, nextCompactView, resolveShareUrl, type CompactView } from '@/lib/share-code';
 import { cn } from '@/lib/utils';
 
 type Tab = 'link' | 'qr' | 'code';
@@ -25,26 +25,32 @@ type Props = {
   personal?: boolean;
   /** Message sent with the link by Web Share and copied before it. */
   shareText?: string;
+  /** `compact` (#1993): one line (the code), discreet "QR · Lien" text links below and a copy icon; for the menu only. */
+  variant?: 'full' | 'compact';
 };
 
 /**
  * Single sharing card (#1885): Link (copy + Web Share), QR (shortcut of that very link, white background in every
  * theme) and Code (raw value, grouped for reading). Used for every invitation / address / pairing.
+ * The `compact` variant (#1993) shows the value on one line and reveals the QR or the link on demand.
  */
-export function ShareCard({ url, code, codeLabel, title, personal = false, shareText }: Props) {
+export function ShareCard({ url, code, codeLabel, title, personal = false, shareText, variant = 'full' }: Props) {
   const t = useTranslations('share.card');
   const [tab, setTab] = useState<Tab>('link');
+  const [compactView, setCompactView] = useState<CompactView>('code');
+  const compact = variant === 'compact';
+  const view = compact ? compactView : tab;
   // Absolute URL: needs window.location, so null during SSR/hydration.
   const full = useSyncExternalStore(noopSubscribe, () => resolveShareUrl(url, window.location.origin), () => null);
   const [svg, setSvg] = useState<string | null>(null);
   const id = useId();
 
   useEffect(() => {
-    if (!full || tab !== 'qr') return;
+    if (!full || view !== 'qr') return;
     let cancelled = false;
     qrSvg(full).then((s) => { if (!cancelled) setSvg(s); }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [full, tab]);
+  }, [full, view]);
 
   async function copy(text: string, ok: string) {
     try {
@@ -60,6 +66,7 @@ export function ShareCard({ url, code, codeLabel, title, personal = false, share
       await navigator.share({ title, text: shareText, url: full });
     } catch { /* cancelled */ }
   }
+  const compactCopy = () => void copy(compactValue(compactView, code, full ?? ''), compactView === 'code' ? t('codeCopied') : t('linkCopied'));
   const canShare = full != null && isWebUrl(full) && typeof navigator !== 'undefined' && !!navigator.share;
 
   function onKey(e: React.KeyboardEvent, i: number) {
@@ -70,6 +77,45 @@ export function ShareCard({ url, code, codeLabel, title, personal = false, share
     setTab(next);
     document.getElementById(`${id}-${next}`)?.focus();
   }
+
+  if (compact)
+    return (
+      <div className="flex flex-col gap-1" data-testid="share-card">
+        <div className="flex items-center gap-2">
+          <p
+            className={cn('min-w-0 flex-1 select-all truncate', compactView === 'code' ? 'font-medium' : 'text-small text-muted-foreground')}
+            data-testid="share-value"
+          >
+            {compactValue(compactView, code, full ?? '')}
+          </p>
+          <Button variant="ghost" size="icon" aria-label={t('copyValue')} title={t('copyValue')} disabled={compactView !== 'code' && !full} onClick={compactCopy}>
+            <Copy aria-hidden />
+          </Button>
+        </div>
+        <div className="flex items-center gap-1 text-small text-muted-foreground">
+          {(['qr', 'link'] as const).map((k, i) => (
+            <span key={k} className="flex items-center">
+              {i > 0 && <span aria-hidden className="px-1">·</span>}
+              <button
+                type="button"
+                aria-pressed={compactView === k}
+                onClick={() => setCompactView((c) => nextCompactView(c, k))}
+                className="min-h-touch rounded-md px-2 underline-offset-4 hover:text-foreground hover:underline aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:underline"
+              >
+                {t(k === 'qr' ? 'viewQr' : 'viewLink')}
+              </button>
+            </span>
+          ))}
+        </div>
+        {compactView === 'qr' && (
+          svg ? (
+            <div role="img" aria-label={t('qrAlt')} data-testid="share-qr" className="mx-auto mt-2 size-40 max-w-full overflow-hidden rounded-md [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: svg }} />
+          ) : (
+            <div className="mx-auto mt-2 size-40 max-w-full rounded-md bg-muted" aria-hidden />
+          )
+        )}
+      </div>
+    );
 
   return (
     <div className="flex flex-col gap-3" data-testid="share-card">

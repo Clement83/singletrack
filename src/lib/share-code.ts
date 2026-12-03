@@ -11,3 +11,16 @@ export function resolveShareUrl(url: string, origin: string): string {
 
 /** Web Share only makes sense for http(s) links (not `singletrack://`). */
 export const isWebUrl = (url: string): boolean => /^https?:\/\//.test(url);
+
+/** Compact card (menu, #1993): the value shown is the code, or the link (also the one behind the QR). */
+export type CompactView = 'code' | 'link' | 'qr';
+
+/** Tapping a view opens it; tapping the open view again goes back to the code. */
+export function nextCompactView(current: CompactView, tapped: 'link' | 'qr'): CompactView {
+  return current === tapped ? 'code' : tapped;
+}
+
+/** What the compact card shows and copies. */
+export function compactValue(view: CompactView, code: string, url: string): string {
+  return view === 'code' ? code : url;
+}
