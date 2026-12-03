@@ -10,6 +10,7 @@ import type { NormalizedTrack } from '@/lib/tracks/types';
 import { insertSoloOuting } from '@/lib/outings/solo';
 import type { RideStats } from '@/lib/outings/ride';
 import { listAliases } from './alias';
+import { acceptPendingExpected, addExpectedFollow, purgeExpectedFollows } from './friends';
 import { federationEnabled, publicOrigin } from './config';
 import { getHandle } from './handle';
 import { getFederation } from './index';
@@ -26,7 +27,7 @@ import { sanitizeGeometry } from './outings';
  * = next page to read), **idempotent** (`account_import_item`: an item already imported is never created twice), refuses cleanly
  * when the disk is too small. Every read is a signed GET on the old actor's own origin; items are validated like uploads.
  */
-export const IMPORT_COLLECTIONS = ['tracks', 'rides'] as const;
+export const IMPORT_COLLECTIONS = ['tracks', 'rides', 'friends'] as const;
 export type ImportCollection = (typeof IMPORT_COLLECTIONS)[number];
 /** Margin on the announced size before starting (docs §4.3). */
 export const DISK_MARGIN = 1.1;
@@ -193,6 +194,7 @@ export async function runImport(db: Db, id: string, deps: ImportDeps = defaultIm
     const handle = getHandle(db, row.userId).handle;
     if (!handle || !federationEnabled()) fail(db, id, 'federationOff', deps.now());
     db.update(accountImport).set({ status: 'running', error: null, heartbeatAt: deps.now() }).where(eq(accountImport.id, id)).run();
+    purgeExpectedFollows(db, deps.now());
     const progress: ImportRow['progress'] = { ...row.progress };
 
     // Manifest: totals, and the disk check (announced JSON size + 10 %) before anything is written.
@@ -251,10 +253,10 @@ async function importItem(db: Db, row: ImportRow, c: ImportCollection, raw: unkn
   const it = raw as Record<string, unknown> | null;
   const sourceId = it && typeof it.id === 'string' && it.id.length <= 100 ? it.id : null;
   if (!it || !sourceId) return 'failed';
-  const kind = c === 'tracks' ? 'track' : 'ride';
+  const kind = c === 'tracks' ? 'track' : c === 'rides' ? 'ride' : 'friend';
   if (db.select({ id: accountImportItem.id }).from(accountImportItem).where(and(eq(accountImportItem.importId, row.id), eq(accountImportItem.kind, kind), eq(accountImportItem.sourceId, sourceId))).get()) return 'skipped';
   try {
-    const localId = c === 'tracks' ? await importTrack(db, row, it, sourceId) : importRide(db, row, it, sourceId);
+    const localId = c === 'tracks' ? await importTrack(db, row, it, sourceId) : c === 'rides' ? importRide(db, row, it, sourceId) : await importFriend(db, row, it);
     if (!localId) return 'failed';
     db.insert(accountImportItem).values({ importId: row.id, kind, sourceId, localId }).onConflictDoNothing().run();
     return 'done';
@@ -262,6 +264,21 @@ async function importItem(db: Db, row: ImportRow, c: ImportCollection, raw: unkn
     console.warn('[import] item', c, sourceId, e instanceof Error ? e.message : e);
     return 'failed';
   }
+}
+
+/**
+ * A friend of the old account (#1975): its exact actor URL becomes an `expected_follow` (90 days), so its `Follow` to this
+ * account is accepted without action. A `Follow` that arrived before the import is accepted now. Only https actors, never the
+ * old account itself nor this one.
+ */
+async function importFriend(db: Db, row: ImportRow, it: Record<string, unknown>): Promise<string | null> {
+  let url: URL;
+  try { url = new URL(String(it.actor)); } catch { return null; }
+  if (url.protocol !== 'https:' && process.env.FEDERATION_DEV_HTTP !== '1') return null;
+  if (url.href === row.sourceActorUrl || isDomainBlocked(db, url.host)) return null;
+  addExpectedFollow(db, row.userId, url.href, row.sourceActorUrl, new Date());
+  await acceptPendingExpected(db, row.userId, url.href);
+  return url.href;
 }
 
 async function importTrack(db: Db, row: ImportRow, it: Record<string, unknown>, sourceId: string): Promise<string | null> {

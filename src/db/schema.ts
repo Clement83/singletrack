@@ -862,3 +862,20 @@ export const accountImportItem = sqliteTable(
   },
   (t) => [uniqueIndex('account_import_item_idx').on(t.importId, t.kind, t.sourceId)],
 );
+
+/**
+ * Friends of the old account (#1975, epic #1887): remote actors read from the export's `friends` collection whose `Follow` the
+ * main account accepts automatically. Exact actor URL only, single use, expires 90 days after it was recorded.
+ */
+export const expectedFollow = sqliteTable(
+  'expected_follow',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    actorUrl: text('actor_url').notNull(),
+    sourceActorUrl: text('source_actor_url').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('expected_follow_user_actor_idx').on(t.userId, t.actorUrl)],
+);

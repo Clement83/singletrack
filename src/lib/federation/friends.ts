@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt, lte } from 'drizzle-orm';
 import { Accept, Delete, Follow, Move, Reject, Undo, type Actor } from '@fedify/vocab';
 import type { Db } from '@/db';
-import { contact, friendship, remoteActor, user } from '@/db/schema';
+import { contact, expectedFollow, friendship, remoteActor, user } from '@/db/schema';
 import { remotePairKey, removeFriendship, respondToRequest, type FriendResult } from '@/lib/friends';
 import { federationEnabled, instanceDomain, publicOrigin } from './config';
 import { getFederation } from './index';
@@ -205,6 +205,41 @@ export async function removeFederated(db: Db, userId: string, id: string, deps: 
   return { ok: true };
 }
 
+// ───────────────────────── Friends of a moved account (#1975) ─────────────────────────
+
+/** Lifetime of an `expected_follow` entry. */
+export const EXPECTED_FOLLOW_DAYS = 90;
+
+/** Records an actor (exact URL) whose `Follow` the main account accepts on its own; returns whether it is new. */
+export function addExpectedFollow(db: Db, userId: string, actorUrl: string, sourceActorUrl: string, now = new Date()): boolean {
+  const expiresAt = new Date(now.getTime() + EXPECTED_FOLLOW_DAYS * 86_400_000);
+  const r = db.insert(expectedFollow).values({ userId, actorUrl, sourceActorUrl, createdAt: now, expiresAt }).onConflictDoUpdate({ target: [expectedFollow.userId, expectedFollow.actorUrl], set: { expiresAt, sourceActorUrl } }).run();
+  return r.changes > 0;
+}
+
+/** Removes the expired entries. */
+export function purgeExpectedFollows(db: Db, now = new Date()): number {
+  return db.delete(expectedFollow).where(lte(expectedFollow.expiresAt, now)).run().changes;
+}
+
+const findExpected = (db: Db, userId: string, actorUrl: string, now: Date) =>
+  db.select().from(expectedFollow).where(and(eq(expectedFollow.userId, userId), eq(expectedFollow.actorUrl, actorUrl), gt(expectedFollow.expiresAt, now))).get();
+
+/**
+ * A pending request *received* from an actor that became expected after it arrived (the friends' servers may send their
+ * `Follow` before the import has read the list): accept it now. Returns whether a request was accepted.
+ */
+export async function acceptPendingExpected(db: Db, userId: string, actorUrl: string, deps: FedDeps = defaultDeps, now = new Date()): Promise<boolean> {
+  const actor = getRemoteActor(db, actorUrl);
+  if (!actor || !findExpected(db, userId, actorUrl, now)) return false;
+  const f = findRemote(db, userId, actor.id);
+  if (!f || f.status !== 'pending' || f.requesterId === userId) return false;
+  accepted(db, f.id);
+  db.delete(expectedFollow).where(and(eq(expectedFollow.userId, userId), eq(expectedFollow.actorUrl, actorUrl))).run();
+  if (f.remoteFollowId) await safeDeliver(deps, db, userId, actor.id, { t: 'accept', followId: f.remoteFollowId });
+  return true;
+}
+
 // ───────────────────────── Inbound (signed activities, verified by Fedify) ─────────────────────────
 
 /** `Follow` received from a remote actor (already cached) targeting my account `handle`. */
@@ -215,6 +250,14 @@ export async function onFollow(db: Db, actorUrl: string, targetHandle: string, f
   if (isDomainBlocked(db, actor.domain) || isActorBlocked(db, userId, actor.id)) return;
   const f = findRemote(db, userId, actor.id);
   if (!f) {
+    const expected = findExpected(db, userId, actor.actorUrl, new Date());
+    if (expected) {
+      // Friend of the account that moved here (#1975): accepted at once, the bascule needs no action.
+      const row = db.insert(friendship).values({ requesterId: null, addresseeId: userId, remoteActorId: actor.id, remoteFollowId: followId, pairKey: remotePairKey(userId, actor.id), status: 'accepted', respondedAt: new Date() }).returning({ id: friendship.id }).get();
+      db.delete(expectedFollow).where(eq(expectedFollow.id, expected.id)).run();
+      if (row && followId) await safeDeliver(deps, db, userId, actor.id, { t: 'accept', followId });
+      return;
+    }
     if (!allowFriendRequest(db, userId, actor.domain)) { logRefusal(db, { domain: actor.domain, reason: 'friend_quota', activity: 'Follow' }); return; }
     db.insert(friendship).values({ requesterId: null, addresseeId: userId, remoteActorId: actor.id, remoteFollowId: followId, pairKey: remotePairKey(userId, actor.id) }).run();
     return;
