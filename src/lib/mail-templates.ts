@@ -108,6 +108,21 @@ export const aliasCodeMail = (to: string, d: { code: string; address: string; mi
 /** Fresh code to move this account to the main one (#1968). */
 export const moveCodeMail = (to: string, d: { code: string; address: string; minutes: number }, locale?: string | null) => codeMail('moveCode', to, d, locale);
 
+/** Single email of the first duplicate-account detection (#1973): a link to the choice screen, nothing to confirm in the mail. */
+export function duplicateMail(to: string, d: { address: string; url: string }, locale?: string | null): MailMessage {
+  const lang = isLocale(locale) ? locale : DEFAULT_LOCALE;
+  const t = translatorFor(lang) as unknown as (key: string, values?: Record<string, string | number>) => string;
+  const html = `<!doctype html><html lang="${lang}"><body style="margin:0;background:${c('background')};font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:${c('foreground')}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 16px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:${c('card')};border-radius:12px;padding:28px 24px;border:1px solid ${c('border')}">
+<tr><td style="font-size:22px;font-weight:650;letter-spacing:-0.4px;padding-bottom:16px">Singletrack</td></tr>
+<tr><td style="font-size:16px;line-height:1.5;padding-bottom:16px">${esc(t('mail.duplicate.intro', { address: d.address }))}</td></tr>
+<tr><td style="padding-bottom:16px"><a href="${esc(d.url)}" style="display:inline-block;background:${c('primary')};color:${c('primary-foreground')};text-decoration:none;font-weight:600;padding:12px 20px;border-radius:6px">${esc(t('mail.duplicate.action'))}</a></td></tr>
+<tr><td style="font-size:14px;line-height:1.5;color:${c('muted-foreground')}">${esc(t('mail.duplicate.note'))}</td></tr>
+</table></td></tr></table></body></html>`;
+  return { to, subject: t('mail.duplicate.subject'), html, text: t('mail.duplicate.text', { address: d.address, url: d.url }) };
+}
+
 /** Fresh code to delete this account (#1967). */
 export const deleteCodeMail = (to: string, d: { code: string; minutes: number }, locale?: string | null) => codeMail('deleteCode', to, { ...d, address: '' }, locale);
 

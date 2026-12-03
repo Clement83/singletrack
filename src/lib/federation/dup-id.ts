@@ -7,6 +7,7 @@ import { federationEnabled } from './config';
 import { userIdByHandle } from './handle';
 import { isDomainBlocked } from './moderation';
 import { serverAnnounces } from './nodeinfo';
+import { notifyDuplicate } from './duplicate-notify';
 
 /**
  * Duplicate-account detection (#1966, epic #1887, docs/account-merge.md §3): every account has an id computed from its normalised
@@ -51,8 +52,11 @@ export async function backfillDupIds(db: Db): Promise<number> {
   return n;
 }
 
-const addMatch = (db: Db, userId: string, actor: { id: string; domain: string }) =>
-  db.insert(accountDuplicate).values({ userId, remoteActorId: actor.id, domain: actor.domain }).onConflictDoNothing().run().changes;
+const addMatch = (db: Db, userId: string, actor: { id: string; domain: string }) => {
+  const n = db.insert(accountDuplicate).values({ userId, remoteActorId: actor.id, domain: actor.domain }).onConflictDoNothing().run().changes;
+  if (n > 0) notifyDuplicate(db, userId);
+  return n;
+};
 
 /** A local account just got its id: compares it with the ids already received. */
 export function matchLocalUser(db: Db, userId: string, dupId: string): number {

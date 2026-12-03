@@ -13,12 +13,12 @@ const addressOf = (url: string) => { const u = new URL(url); return `${decodeURI
 type State = { movedTo: string | null; pending: string | null; cooldownUntil: string | null };
 
 /** Step 2 of the account merge (#1968), on the old account: main account address → fresh emailed code → move; cancel when moved. */
-export function AccountMove({ state }: { state: State }) {
+export function AccountMove({ state, initialAddress }: { state: State; initialAddress?: string }) {
   const t = useTranslations('accountMerge');
   const fmt = useFormatter();
   const errText = useErrorText();
   const router = useRouter();
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(initialAddress ?? '');
   const [code, setCode] = useState('');
   const [waiting, setWaiting] = useState<string | null>(state.pending);
   const [busy, setBusy] = useState(false);

@@ -1,6 +1,7 @@
-import { and, eq } from 'drizzle-orm';
+import { and, count, desc, eq, isNull } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { accountDuplicate, remoteActor, user } from '@/db/schema';
+import { fedAddress } from './config';
+import { accountDuplicate, outing, remoteActor, track, user } from '@/db/schema';
 
 /** Duplicate accounts shown to their owner and to the admin (#1969). Detection lives in `dup-id.ts` (#1966). */
 export type DuplicateState = 'new' | 'refused' | 'linked';
@@ -51,4 +52,34 @@ export function setDuplicateState(db: Db, userId: string, id: string, state: 'ne
   if (!cur || cur.state === 'linked') return false;
   db.update(accountDuplicate).set({ state }).where(and(eq(accountDuplicate.id, id), eq(accountDuplicate.userId, userId))).run();
   return true;
+}
+
+/** The match shown in the banner (#1973): newest `new` match whose banner is still open. A moved (read-only) account sees none. */
+export function bannerDuplicate(db: Db, userId: string): DuplicateRow | null {
+  const u = db.select({ movedTo: user.movedTo }).from(user).where(eq(user.id, userId)).get();
+  if (!u || u.movedTo) return null;
+  const rows = select(db).where(and(eq(accountDuplicate.userId, userId), eq(accountDuplicate.state, 'new'), isNull(accountDuplicate.bannerClosedAt))).orderBy(desc(accountDuplicate.detectedAt)).all();
+  return rows[0] ? toRow(rows[0]) : null;
+}
+
+/** Closes the banner for good for this match (the match stays listed in the options). False = not mine. */
+export function closeDuplicateBanner(db: Db, userId: string, id: string): boolean {
+  return db.update(accountDuplicate).set({ bannerClosedAt: new Date() }).where(and(eq(accountDuplicate.id, id), eq(accountDuplicate.userId, userId))).run().changes > 0;
+}
+
+export type DuplicateChoice = {
+  match: DuplicateRow;
+  local: { address: string; createdAt: number; tracks: number; outings: number };
+};
+
+/** Data of the "Which one becomes your main account?" screen: my account (server, creation date, counts) and the match. */
+export function duplicateChoice(db: Db, userId: string, id?: string | null): DuplicateChoice | null {
+  const rows = duplicatesOf(db, userId).filter((r) => r.state === 'new');
+  const match = (id ? rows.find((r) => r.id === id) : null) ?? rows[0];
+  if (!match) return null;
+  const u = db.select({ handle: user.handle, createdAt: user.createdAt }).from(user).where(eq(user.id, userId)).get();
+  if (!u) return null;
+  const tracks = db.select({ n: count() }).from(track).where(eq(track.createdBy, userId)).get()?.n ?? 0;
+  const outings = db.select({ n: count() }).from(outing).where(eq(outing.ownerId, userId)).get()?.n ?? 0;
+  return { match, local: { address: u.handle ? fedAddress(u.handle) : '', createdAt: u.createdAt.getTime(), tracks, outings } };
 }

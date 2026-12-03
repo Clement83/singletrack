@@ -814,6 +814,10 @@ export const accountDuplicate = sqliteTable(
     domain: text('domain').notNull(),
     state: text('state').notNull().default('new'),
     detectedAt: integer('detected_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+    /** Banner closed (#1973): never comes back for this match; the match stays listed in the options. */
+    bannerClosedAt: integer('banner_closed_at', { mode: 'timestamp_ms' }),
+    /** The single email of the first detection was sent (#1973): at most one per account. */
+    notifiedAt: integer('notified_at', { mode: 'timestamp_ms' }),
   },
   (t) => [uniqueIndex('account_duplicate_user_actor_idx').on(t.userId, t.remoteActorId)],
 );

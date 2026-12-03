@@ -12,11 +12,11 @@ import { useErrorText } from '@/lib/use-error-text';
 type Alias = { id: string; address: string };
 
 /** Step 1 of the account merge (#1965): declare the old account (address → code received by email → alias). */
-export function AccountMerge({ aliases, pending }: { aliases: Alias[]; pending: string | null }) {
+export function AccountMerge({ aliases, pending, initialAddress }: { aliases: Alias[]; pending: string | null; initialAddress?: string }) {
   const t = useTranslations('accountMerge');
   const errText = useErrorText();
   const router = useRouter();
-  const [address, setAddress] = useState('');
+  const [address, setAddress] = useState(initialAddress ?? '');
   const [code, setCode] = useState('');
   const [waiting, setWaiting] = useState<string | null>(pending);
   const [busy, setBusy] = useState(false);

@@ -10,6 +10,8 @@ import { requireUser } from '@/lib/current-user';
 import { federationEnabled } from '@/lib/federation/config';
 import { listAliases, pendingAlias } from '@/lib/federation/alias';
 import { moveState } from '@/lib/federation/move';
+import { duplicateChoice } from '@/lib/federation/duplicates';
+import { DuplicateChoice } from '@/components/account/duplicate-choice';
 import { AccountMove } from '@/components/account/account-move';
 
 export const dynamic = 'force-dynamic';
@@ -18,11 +20,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Account merge (#1965, epic #1887): step 1, declare the old account on another server. Next steps are added by P3+.
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ with?: string; main?: string }> }) {
+  const sp = await searchParams;
   const user = await requireUser();
   const t = await getTranslations('accountMerge');
   const { db } = getDb();
   const ms = moveState(db, user.id);
+  const choice = duplicateChoice(db, user.id, sp.with);
+  const main = choice && (sp.main === 'local' || sp.main === 'remote') ? sp.main : null;
   return (
     <>
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:pt-16 pb-[calc(var(--spacing-nav)+2rem+env(safe-area-inset-bottom))] lg:pl-[calc(var(--spacing-rail)+1rem)]">
@@ -32,8 +37,9 @@ export default async function Page() {
         </Link>
         {federationEnabled() ? (
           <>
-            <AccountMerge aliases={listAliases(db, user.id)} pending={pendingAlias(db, user.id)?.address ?? null} />
-            <AccountMove state={{ movedTo: ms.movedTo, pending: ms.pending?.address ?? null, cooldownUntil: ms.cooldownUntil?.toISOString() ?? null }} />
+            {choice && <DuplicateChoice choice={choice} main={main} />}
+            <AccountMerge aliases={listAliases(db, user.id)} pending={pendingAlias(db, user.id)?.address ?? null} initialAddress={main === 'local' ? choice?.match.address : undefined} />
+            <AccountMove state={{ movedTo: ms.movedTo, pending: ms.pending?.address ?? null, cooldownUntil: ms.cooldownUntil?.toISOString() ?? null }} initialAddress={main === 'remote' ? choice?.match.address : undefined} />
           </>
         ) : <p className="text-body text-muted-foreground">{t('disabled')}</p>}
       </main>
