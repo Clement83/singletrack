@@ -45,24 +45,36 @@ export async function createSoloOutingFromRide(db: Db, userId: string, input: So
   return insertSoloOuting(db, userId, { stats: s, title, startsAt, clientId: input.clientId });
 }
 
+/**
+ * Frozen route built from a bare geometry (no `track` row): solo outings (#1765) and outings imported from another account
+ * (#1977). `null` without points. Distance / gain default to the geometry's own stats.
+ */
+export function geometrySnapshot(
+  geometry: RideStats['geometry'], name: string, extra: Partial<Pick<TrackSnapshot, 'distanceM' | 'elevationGainM' | 'difficulty' | 'license' | 'attribution' | 'author'>> = {}, now = new Date(),
+): TrackSnapshot | null {
+  const g = geometryStats(geometry);
+  if (!g.bbox || !g.start) return null;
+  return {
+    slug: '', name, geometry, bbox: [g.bbox.minLon, g.bbox.minLat, g.bbox.maxLon, g.bbox.maxLat], start: g.start,
+    distanceM: extra.distanceM ?? g.distanceM, elevationGainM: extra.elevationGainM ?? g.gainM, elevationLossM: g.lossM, minEle: g.minEle, maxEle: g.maxEle,
+    difficulty: extra.difficulty ?? null, loop: g.loop, source: 'gpx', license: extra.license ?? null, attribution: extra.attribution ?? null,
+    author: extra.author ?? null, sourceUrl: null, takenAt: now.toISOString(),
+  };
+}
+
 /** Solo past outing from already analysed stats (shared by the app recording and the account import #1974). Idempotent on `(createdBy, clientId)`. */
 export function insertSoloOuting(db: Db, userId: string, input: { stats: RideStats; title: string; startsAt: Date; clientId: string }): SoloResult {
   const { stats: s, title, startsAt } = input;
   const prior = existing(db, userId, input.clientId);
   if (prior) return { ok: true, created: false, slug: prior.slug };
-  const g = geometryStats(s.geometry);
-  if (!g.bbox || !g.start) return { ok: false, error: 'noPoints' };
   const now = new Date();
-  const snapshot: TrackSnapshot = {
-    slug: '', name: title, geometry: s.geometry, bbox: [g.bbox.minLon, g.bbox.minLat, g.bbox.maxLon, g.bbox.maxLat], start: g.start,
-    distanceM: s.distanceM, elevationGainM: s.gainM, elevationLossM: g.lossM, minEle: g.minEle, maxEle: g.maxEle,
-    difficulty: null, loop: g.loop, source: 'gpx', license: null, attribution: null, author: null, sourceUrl: null, takenAt: now.toISOString(),
-  };
+  const snapshot = geometrySnapshot(s.geometry, title, { distanceM: s.distanceM, elevationGainM: s.gainM }, now);
+  if (!snapshot) return { ok: false, error: 'noPoints' };
   try {
     return db.transaction((tx) => {
       const o = tx.insert(outing).values({
         trackId: null, trackSnapshot: snapshot, title, startsAt,
-        meetingLat: g.start![1], meetingLon: g.start![0],
+        meetingLat: snapshot.start[1], meetingLon: snapshot.start[0],
         level: 'sportif', ebike: 'yes', status: 'done', visibility: 'invite',
         ownerId: userId, createdBy: userId, clientId: input.clientId,
       }).returning().get();

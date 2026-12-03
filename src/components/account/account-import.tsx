@@ -10,6 +10,8 @@ type Counters = { total: number; done: number; skipped: number; failed: number; 
 type Imp = { id: string; source: string; status: 'pending' | 'running' | 'done' | 'failed'; error: string | null; collections: Record<string, Counters> };
 type State = { canStart: boolean; imports: Imp[] };
 
+const LABEL = { tracks: 'importTracks', rides: 'importRides', outings: 'importOutings', media: 'importMedia', responses: 'importResponses' } as const;
+
 const active = (s: State) => s.imports.some((i) => i.status === 'pending' || i.status === 'running');
 
 /** Step 3 of the account merge (#1974), on the main account: starts / resumes the import and shows its progress (polled while it runs). */
@@ -56,17 +58,17 @@ export function AccountImport({ initial }: { initial: State }) {
       {state.imports.map((i) => (
         <div key={i.id} className="flex flex-col gap-2 rounded-2xl border border-border p-4" aria-live="polite">
           <p className="text-body font-medium">{t('importFrom', { address: i.source })}</p>
-          {(['tracks', 'rides'] as const).map((c) => {
+          {(['tracks', 'rides', 'outings', 'media', 'responses'] as const).map((c) => {
             const k = i.collections[c];
             if (!k) return null;
             const handled = k.done + k.skipped + k.failed;
             return (
               <div key={c} className="flex flex-col gap-1">
                 <div className="flex justify-between text-body">
-                  <span>{t(c === 'tracks' ? 'importTracks' : 'importRides')}</span>
+                  <span>{t(LABEL[c])}</span>
                   <span>{t('importCount', { done: handled, total: k.total })}</span>
                 </div>
-                <progress className="h-2 w-full" max={Math.max(k.total, 1)} value={handled} aria-label={t(c === 'tracks' ? 'importTracks' : 'importRides')} />
+                <progress className="h-2 w-full" max={Math.max(k.total, 1)} value={handled} aria-label={t(LABEL[c])} />
                 {(k.skipped > 0 || k.failed > 0) && (
                   <p className="text-caption text-muted-foreground">
                     {[k.skipped > 0 && t('importSkipped', { n: k.skipped }), k.failed > 0 && t('importFailedCount', { n: k.failed })].filter(Boolean).join(' · ')}
