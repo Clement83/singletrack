@@ -27,6 +27,7 @@ docker compose -f docker-compose.yml --profile e2e run --rm e2e             # Pl
 ./scripts/smoke-docker.sh                         # smoke test of the production image (host, Docker required)
 docker compose -f docker-compose.yml run --rm tools npm run elevation:recompute  # #1519: IGN re-elevation + elevation gain recomputed; --dry-run, --force; automatic backup in data/backups
 docker compose -f docker-compose.yml run --rm tools npm run sync:osm        # syncs, user:create…: `singletrack-tools` image (same tag as production)
+docker compose -f docker-compose.yml exec app-dev npx tsx scripts/federation-merge.ts  # #1979: account merge A→B end to end (2 instances + fake Mastodon, no email in federated traffic); KNOWN GAP lines = open tickets
 ./scripts/get-brouter-segments.sh                 # BRouter segments (≈ 770 MB for France)
 ```
 

@@ -216,9 +216,9 @@ Code (organiser's server, P1): `src/lib/federation/claims.ts` (claims, `JOIN_LIN
 **Integration test (#1826).** `scripts/federation-two-instances.ts` (two `next dev` instances, real HTTP and signed deliveries) covers: personal link (attachment with answer, then `maybe`, `yes`, claim consumed), personal link reused by a second actor (refused, invitation untouched, used claim useless), group link (one `remote` invitation per account), public outing without claim (and a non-public one without claim refused), expired claim (expiry moved back in the organiser's database). Manual check on fed1/fed2.singletrack.quintard.me (#1814) with `FED_TAG=edge` once pushed.
 
 
-## 14. Merging two accounts from different servers (study #1888, epic #1887)
+## 14. Merging two accounts from different servers (epic #1887)
 
-Study only, nothing built yet: `alsoKnownAs` + `Move` for friends (Mastodon-compatible), a singletrack export pulled by the main account's server for tracks, past outings, rides and media, and a remote co-organiser for the old account's upcoming outings. Protocol, data model, security and proposed sub-tickets: [`docs/account-merge.md`](account-merge.md).
+`alsoKnownAs` + `Move` for friends (Mastodon-compatible, checked against Mastodon's source), a singletrack export pulled by the main account's server for tracks, past outings, rides and media, and a remote co-organiser for the old account's upcoming outings. Protocol, data model, security, user journey and limits: [`docs/account-merge.md`](account-merge.md). End-to-end test between two instances, with an email-leak check on every server-to-server exchange and a fake Mastodon follower: `scripts/federation-merge.ts` (#1979, account-merge.md §20).
 
 ## 15. Duplicate-account id (#1966)
 

@@ -1,6 +1,6 @@
-# Merging two accounts from different servers — study (#1888, epic #1887)
+# Merging two accounts from different servers (#1888, epic #1887)
 
-Status: study, 2026-11-30. No production code yet. This document says what to build, in which order, and with which risks, so that one person who ended up with two singletrack accounts on two federated servers can keep **one main account**.
+Status: built (epic #1887, P2–P15), checked end to end between two servers by #1979 (§20, with its known gaps). §1–§11 are the original study (2026-11-30); the implementation notes follow. This document says what was built, in which order, and with which risks, so that one person who ended up with two singletrack accounts on two federated servers can keep **one main account**.
 
 Scope decided by the maintainer (epic #1887): **merge into a main account**, not a continuous synchronisation of two live accounts (no standard exists for that). Upcoming outings organised by the old account **stay on the old server**, and the main account becomes their remote co-organiser.
 
@@ -310,3 +310,44 @@ An **offer**, never forced (maintainer's decision Q3, 2026-12-02). Code `src/lib
 ## 19. Remote co-organiser, screens (#1976)
 
 The organiser's server sends each co-organiser its own copy of the `Event` (`publishOuting`: addressed to that actor alone, `ext.coorg: true`, even when the outing is "invitation only"). `onEvent` stores it as `remote_outing.coorg_user_id` (migration `0050`, the local account named in the addressing); the flag is never cleared by a copy without it. `listRemoteOutings` then shows the outing to that account whatever its visibility and returns `coorganizer`. On `/sorties/distante/<id>` (and the card in `/sorties`) a "Co-organiser" badge appears, and, while the outing is planned and open, `RemoteCoorganizer` offers **edit** (title, date, time, meeting point, seats), **cancel** (confirmation) and, unless "invitation only", a `ShareCard` of `https://<organiser server>/?o=<id>`. Routes `PATCH /api/remote-outings/<id>` and `POST /api/remote-outings/<id>/cancel` (`coorganizerEdit` / `coorganizerCancel`, rate-limited, 403 for a plain participant): a signed `Update(Event)` attributed to my actor / a `Delete(Event)` to the organiser's server, which re-checks (#1972) and re-publishes as the organiser; the local copy follows at once. Tests `tests/remote-coorganizer.test.ts`.
+
+## User journey and limits (summary)
+
+1. Both accounts exist with the same email: the first federated exchange between them (a friend request, an answer to an outing) makes each server propose the other account (banner, email, Options). Nothing happens automatically.
+2. On the choice screen (`/compte/fusion?with=`), pick the main account. On the **main** account: declare the old one (alias, emailed code).
+3. On the **old** account: move to the main one (emailed code). Friends follow, the old account becomes a read-only redirect, and its upcoming outings stay where they are, co-organised by the main account.
+4. On the **main** account: "Import my data" (tracks, ridden tracks, past outings with everyone's photos and videos, answers to upcoming remote outings, friends to accept).
+5. Then, optionally, delete the old account (offered on both sides once the import is complete), or keep the redirect.
+
+Limits: the duplicate id is a deterministic hash of the email, so an admin of another singletrack server who already knows an address can test it (§9, "Privacy limit"). Media of other participants are copied to the main account's server, inside a private history outing (maintainer's decision Q2). Moving back within 30 days is refused, and a `Move` cannot be undone for friends.
+
+## 20. End-to-end check between two servers, privacy and Mastodon (#1979)
+
+**Scenario**: `docker compose -f docker-compose.yml exec app-dev npx tsx scripts/federation-merge.ts` (about 3 minutes, kept apart from `federation-two-instances.ts` and from the Playwright suite: it starts its own instances, so it does not add load to `app-e2e`, see #1698). It runs two `next dev` instances, A (old account) and B (main account), each behind a **recording proxy** that serves as its public origin. Every server-to-server request and answer goes through these proxies. A third, fake **Mastodon-like server** (WebFinger, actor, NodeInfo without any `singletrack:*` feature, recording inbox) follows the old account. Emailed codes are replaced in the database by a known one, and the test's own "browser" calls go straight to Next. The chain, checked step by step:
+
+1. Same email on A and B (different case) ⇒ the same `dup-id` on both servers.
+2. B's account joins a public outing of A (`/rejoindre`): the `Join` carries the dup-id ⇒ **banner** for the old account on A, `GET /api/profile/duplicates` lists the match, and the choice screen data is ready. Another account of A gets nothing.
+3. Friends of the old account: Paul on B (remote friendship) and the Mastodon account. The `Follow` sent to the Mastodon server carries **no dup-id**.
+4. B chosen as main account: alias (`alsoKnownAs` visible on B's actor), then `Move` from A. A's actor carries `movedTo`, and the old account is read-only (`403 accountMoved`).
+5. Friends: Paul's friendship moves to the main account; A's local friend Alice is repointed to the main account (a `Follow` reaches B); the main account co-organises the old account's upcoming outing.
+6. Import on B: both tracks (visibility kept), the past outing with the old account's ridden track and **another participant's photo** (file downloaded over a signed GET).
+7. Offer to delete the old account on both sides (main: import complete; old: export read to the end, one co-organised upcoming outing listed).
+8. The main account cancels the upcoming outing from B (`Delete(Event)`), applied on A.
+9. **Privacy**: no email (`@x.test`, any case) in any URL, header or textual body recorded between A and B (≈ 110 exchanges, export pages included), nor in anything delivered to the Mastodon server. The check proves something: the dup-id itself was seen in A↔B traffic, and media downloads went through the proxy. The Mastodon server never receives a dup-id.
+
+**Known gaps found by the scenario** (reported as `KNOWN GAP #id`, not as failures; each becomes a strict check when its ticket is fixed):
+
+| Ticket | Gap |
+|---|---|
+| #2018 | `PATCH /api/friends/<id>` and `/api/remote-outings/<id>` (edit, cancel) answer 500 on `next dev`: import cycles `friends ↔ index ↔ alias` and `outings → index → import → join-link → outings` (module-level `default*Deps`). The scenario accepts by a crossed friend request, and runs the co-organiser actions in a child process as B. |
+| #2019 | A friend of the old account who lives on the main account's server is relinked as a *remote* friend of a local account, and a `Follow` bounces back to the main account as a stray request. |
+| #2020 | The export's `friends` collection is empty after the move (`repointLocalFriends` and the friends' `Undo` already removed the rows), so `expected_follow` stays empty and the local friend's `Follow` is not accepted automatically. |
+| #2021 | `confirmMove` grants co-organisation but sends no Event to the main account; the scenario republishes the outing from A to go on. |
+| #2022 | A co-organiser's `Update(Event)` is never applied: Fedify refetches the cross-origin Event from the organiser's server (404 for an invite-only outing, unchanged copy for a public one). Cancelling (`Delete`) works. |
+
+**Mastodon compatibility of `Move`** (checked 2026-12-03 against Mastodon's source, `main` branch; no Mastodon instance was run):
+
+- Receiver `app/lib/activitypub/activity/move.rb`: ignores the `Move` unless `object` = the signing actor, fetches `target` fresh (`value_or_id`: string or object), requires `target.alsoKnownAs` to include the origin, then sets the redirect and runs `MoveWorker` (its local followers of the old account follow the new one). A 7-day lock per origin account prevents processing again.
+- Actor parsing `app/services/activitypub/process_account_service.rb`: `alsoKnownAs` goes through `as_array(…)` + `value_or_id`, so the single string Fedify writes for one alias is read too; `movedTo` is a plain URI.
+- What singletrack sends (checked by the scenario on the wire): `Move { actor = object = old actor, target = main actor (string), to = followers }`, HTTP-signed by the old actor, to every remote friendship actor, a Mastodon follower included. The main actor serves `alsoKnownAs`, and the old actor serves `movedTo` (Fedify's `successor`).
+- Result: **compatible**. A Mastodon account that followed the old account will follow the main one. On the main server that `Follow` is an ordinary friend request (pending), unless the import listed that actor (§16, see #2020). Not checked: Misskey, Pixelfed, and a live Mastodon instance (none available on this homelab; the fake server checks only the shape and the delivery).
