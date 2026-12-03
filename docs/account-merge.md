@@ -266,3 +266,7 @@ Settings → "Delete my account": a first tap emails a fresh 6-digit code (10 mi
 - **Moved account** (#1968): may be deleted; the tombstone replaces the `movedTo` redirect (friends were already repointed by the `Move`).
 - The migrated database keeps `NO ACTION` on `outing.owner_id`, `invitation.user_id`, `invitation.created_by_user_id` and `contact.user_id` (the schema says `set null`): the deletion clears them explicitly.
 - Not covered: a manual database backup is untouched; deletion by an admin.
+
+## 14. Remote co-organiser, server side (#1972)
+
+`outing_coorganizer` (migration `0045`, `src/lib/federation/coorganizer.ts`). `confirmMove` makes the main actor co-organiser of every upcoming `planned` outing owned by the old account (`grantCoorganizer`). The inbox then accepts, **only from a signed co-organiser of that outing**: `Update(Event)` (title, description, date, meeting point, level, e-bike, seats, visibility; `status: cancelled` cancels; never the track, never making it public; the Event's `attributedTo` must be the signer), `Delete(Event)` (= cancel) and `Invite` (`object` = Event, `target` = a remote actor already known here ⇒ `remote` invitation + Event sent to its server). Closed outings are refused. The change is applied as the organiser's, then the usual `Update(Event)` goes to every recipient, still attributed to the old actor. Personal and group links are untouched. Refusals are logged (`invalid`, activity `Coorganizer`). UI: P10. Tests `tests/coorganizer.test.ts`.

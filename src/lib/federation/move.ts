@@ -11,6 +11,7 @@ import { getHandle } from './handle';
 import { privateHost } from './join-link';
 import { isDomainBlocked } from './moderation';
 import { upsertRemoteActor } from './remote-actors';
+import { grantCoorganizer } from './coorganizer';
 
 /**
  * Account merge, step 2 (#1968, epic #1887, docs/account-merge.md §2–§3.1): from the OLD account, name the main account and move.
@@ -128,6 +129,14 @@ export async function confirmMove(db: Db, userId: string, code: unknown, deps: M
     if (to && to.actorUrl !== c.actorUrl) await safeDeliver(deps, db, userId, id, { t: 'move', target: c.actorUrl });
   }
   await repointLocalFriends(db, userId, c, deps);
+  // Upcoming outings stay here; the main account co-organises them from its own server (#1972).
+  const addr = parseFriendInput(c.address);
+  const found = addr ? await deps.resolve(addr).catch(() => null) : null;
+  const main = upsertRemoteActor(db, {
+    actorUrl: c.actorUrl, handle: found?.handle ?? addr?.handle ?? 'unknown', displayName: found?.displayName,
+    inboxUrl: found?.inboxUrl ?? `${c.actorUrl}/inbox`, sharedInboxUrl: found?.sharedInboxUrl,
+  });
+  grantCoorganizer(db, userId, main.id, now);
   return { ok: true, address: c.address };
 }
 

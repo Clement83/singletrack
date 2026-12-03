@@ -353,6 +353,21 @@ export const invitation = sqliteTable(
   (t) => [index('invitation_outing_idx').on(t.outingId), index('invitation_user_idx').on(t.userId), index('invitation_remote_idx').on(t.remoteActorId)],
 );
 
+/**
+ * Remote co-organiser (#1972, epic #1887): an account on another server that may edit, cancel and invite for an outing of
+ * this instance, through signed `Update` / `Delete` / `Invite`. Set by the account move for the old account's upcoming outings.
+ */
+export const outingCoorganizer = sqliteTable(
+  'outing_coorganizer',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    outingId: text('outing_id').notNull().references(() => outing.id, { onDelete: 'cascade' }),
+    remoteActorId: text('remote_actor_id').notNull().references(() => remoteActor.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex('outing_coorganizer_uq').on(t.outingId, t.remoteActorId), index('outing_coorganizer_actor_idx').on(t.remoteActorId)],
+);
+
 /** Outing from another server (#1476): cached copy, the organiser's server remains the reference. No `/i/` link, no email. */
 export const remoteOuting = sqliteTable(
   'remote_outing',
