@@ -7,6 +7,15 @@ Each release ticket writes the `## [X.Y.Z] - YYYY-MM-DD` section from the conven
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-03
+
+### Added
+- **Sign in by username or email**: the login field accepts your username (`name@server`) as well as your email; coming from another server's "Join with my account", the field is pre-filled.
+- **Compact federated address and app pairing popup** in the user menu: the address sits on one line with discreet QR / link toggles, and "Pair the app" opens in a popup.
+
+### Fixed
+- Moving to a friend's account on this server now turns the friendship into a local one, without a federated follow.
+
 ## [0.15.0] - 2026-12-03
 
 ### Added
