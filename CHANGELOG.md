@@ -7,6 +7,22 @@ Each release ticket writes the `## [X.Y.Z] - YYYY-MM-DD` section from the conven
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-03
+
+### Added
+- **Duplicate account detection**: servers that announce `singletrack:dup-id` compare a salted hash of your email (never the address); a closable banner and an Options list tell you when you have an account on another server, with a "not me" choice and a read-only admin overview.
+- **Account merge**: declare your old account as an alias of your main one (emailed code), move the old account (friends on other servers follow you through `Move`, the old account becomes read-only), then import tracks, ridden tracks, past outings with every participant's photos and videos, and answers to upcoming outings. The import is resumable and idempotent.
+- **Friends follow automatically**: friends of the moved account are accepted at once on the main account (single use, 90 days).
+- **Remote co-organiser**: after a move, the main account can edit, cancel and share the old account's upcoming outings.
+- **Delete my account**: emailed code, your data and media erased, upcoming outings cancelled, past shared ones anonymised, the deletion federated.
+- **After a merge**: an offer to delete the old account or keep the redirect.
+- **Minimal user menu**: theme, charter, language and default visibilities moved to the Options page.
+
+### Fixed
+- Profile page crash when opening the owner edit panel.
+- Accepting a friend and editing a remote outing no longer fail with a server error.
+- A deleted account's address answers with a proper "gone" response.
+
 ## [0.14.0] - 2026-12-02
 
 ### Added
